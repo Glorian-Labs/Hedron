@@ -6,7 +6,7 @@ Hedron's plugin exposes the commerce loop as HAK v4 tools, with policy hooks tha
 
 ## API accuracy note
 
-Every API shape below was verified against the **shipped `@hashgraph/hedera-agent-kit@4.0.0` type declarations plus a runtime smoke test**. Do not "fix" this document against the upstream markdown docs on GitHub `main` — that documentation is ahead of the published 4.0.0 release and is wrong in at least four specific ways, listed in [Upstream doc traps](#upstream-doc-traps). An earlier revision of this file guessed the API from those docs and was wrong on 6 of 8 points.
+Every API shape below was verified against the **shipped `@hashgraph/hedera-agent-kit` type declarations plus a runtime smoke test** — first on 4.0.0, re-checked on **4.2.0** (installed now). Do not "fix" this document against the upstream markdown docs on GitHub `main` — those have been ahead of the published release and wrong in specific ways, listed in [Upstream doc traps](#upstream-doc-traps). An earlier revision of this file guessed the API from those docs and was wrong on 6 of 8 points.
 
 ## Installation
 
@@ -15,14 +15,14 @@ HAK is an **optional peer dependency**. Importing `hedron` does not pull HAK in.
 ```json
 {
   "peerDependencies": {
-    "@hashgraph/hedera-agent-kit": "^4.0.0",
-    "@hiero-ledger/sdk": "^2.81.0",
-    "zod": "^3.25.76"
+    "@hashgraph/hedera-agent-kit": "^4.2.0",
+    "@hiero-ledger/sdk": "^2.90.1",
+    "zod": "^4.6.7"
   }
 }
 ```
 
-`zod` must be **3.x** — HAK 4.0.0 pins `zod@3.25.76`. Zod 4 schemas will not work in tool `parameters`.
+`zod` must be **4.x** — HAK 4.2.0 pins `zod@4.6.7` (4.0.0 pinned 3.25.76). The plugin's schemas use only `z.object/string/number/optional/describe`, which are unchanged between 3 and 4, so tool names and parameter shapes are identical to the 4.0.0 build.
 
 ## Tool surface (intentionally minimal)
 
@@ -61,7 +61,7 @@ Router · Broker · policy engine · quote verifier · HCS emitter
 
 ```ts
 import { BaseTool } from '@hashgraph/hedera-agent-kit'
-import { z } from 'zod'   // 3.x
+import { z } from 'zod'   // 4.x
 
 const params = z.object({ quoteId: z.string() })
 
@@ -83,7 +83,7 @@ Key constraints:
 - **`execute()` is implemented by `BaseTool`** and drives the hook lifecycle. Overriding it loses hooks and policies. Implement `normalizeParams` / `coreAction` / `secondaryAction` instead.
 - **`shouldSecondaryAction()` defaults to `true`.** Every Hedron tool completes its work in `coreAction`, so all six override it to `false` via a shared `HedronTool` base. Forgetting this runs the secondary stage against a bogus request object.
 - **Errors never escape `execute()`.** `BaseTool.handleError` converts a throw into `{ raw: { error }, humanMessage }`. That is why each Hedron tool returns an explicit `ok` flag in `raw` rather than relying on exceptions.
-- `BaseTransactionTool` **does not exist in 4.0.0** despite upstream `PLUGINS.md` telling you to extend it. For a transaction tool, extend `BaseTool` and use the exported `handleTransaction` inside `secondaryAction`.
+- `BaseTransactionTool` **did not exist in 4.0.0**; it is exported from the root in 4.2.0. Hedron's tools still extend `BaseTool` (none of them submits a Hedera transaction itself).
 
 ## Building and registering the plugin
 
@@ -153,17 +153,17 @@ Registration rules that differ from the old design:
 - A policy returns `true` from `shouldBlock*` to **block**. Do not override the `*Hook` methods on a policy — the base class calls your `shouldBlock*` and throws.
 - Concrete built-ins are **not** on the root export: use `@hashgraph/hedera-agent-kit/hooks` (`HcsAuditTrailHook`, `HolAuditTrailHook`) and `@hashgraph/hedera-agent-kit/policies` (`MaxRecipientsPolicy`, `RejectToolPolicy`).
 
-### Known 4.0.0 inconsistency
+### Core tools and hooks
 
-The built-in core plugin tools are **not `BaseTool` instances at runtime** in 4.0.0 (`instanceof BaseTool === false`), which implies they do **not** fire hooks or policies. Hedron's own tools do extend `BaseTool` and demonstrably fire all four stages (asserted in `tests/unit/adapters/hedera-agent-kit.test.ts`). **Do not assume these policies cover core Hedera tools** — verify before relying on hook coverage for anything outside the Hedron surface.
+In 4.0.0 the built-in core plugin tools were **not `BaseTool` instances at runtime**, so they did not fire hooks or policies. In 4.2.0 a runtime probe found all 11 `core-account-plugin` tools are `instanceof BaseTool`; whether Hedron's policies actually block them has not been tested. Hedron's own tools do extend `BaseTool` and demonstrably fire all four stages (asserted in `tests/unit/adapters/hedera-agent-kit.test.ts`). **Do not assume these policies cover core Hedera tools** — verify before relying on hook coverage for anything outside the Hedron surface.
 
 ## Upstream doc traps
 
-Four places where GitHub `main` docs disagree with the shipped 4.0.0 package:
+Places where GitHub `main` docs disagreed with the shipped 4.0.0 package (items 1, 2 and 4 re-checked on 4.2.0 and still true):
 
 1. Hooks/policies imported from the package root — they are **only** on the `/hooks` and `/policies` subpaths; the root import yields `undefined`.
 2. A 3-arg hook signature `(context, params, method)` — the real signature is **2-arg `(params, method)`**.
-3. `extend BaseTransactionTool` — **that class is not in the 4.0.0 tarball.**
+3. `extend BaseTransactionTool` — **not in the 4.0.0 tarball**; present in 4.2.0.
 4. `HederaLangchainToolkit` imported from the core package — it is in **`@hashgraph/hedera-agent-kit-langchain`**.
 
 ## Example

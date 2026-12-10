@@ -130,9 +130,9 @@
     "dotenv": "^16.6.1"
   },
   "peerDependencies": {
-    "@hashgraph/hedera-agent-kit": "^4.0.0",
-    "@hiero-ledger/sdk": "^2.81.0",
-    "zod": "^3.25.76"
+    "@hashgraph/hedera-agent-kit": "^4.2.0",
+    "@hiero-ledger/sdk": "^2.90.1",
+    "zod": "^4.6.7"
   },
   "peerDependenciesMeta": {
     "@hashgraph/hedera-agent-kit": {
@@ -146,20 +146,20 @@
     }
   },
   "devDependencies": {
-    "@hashgraph/hedera-agent-kit": "^4.0.0",
-    "@hiero-ledger/sdk": "^2.86.0",
+    "@hashgraph/hedera-agent-kit": "4.2.0",
+    "@hiero-ledger/sdk": "2.90.1",
     "@types/node": "^24.9.1",
-    "@vitest/coverage-v8": "4.1.10",
-    "@x402/core": "^2.20.0",
-    "@x402/hedera": "^2.20.0",
+    "@vitest/coverage-v8": "4.1.12",
+    "@x402/core": "2.33.0",
+    "@x402/hedera": "2.33.0",
     "eslint": "^9.38.0",
     "prettier": "^3.6.2",
-    "rimraf": "^6.0.1",
+    "rimraf": "^6.1.4",
     "tsx": "^4.19.2",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.18.0",
-    "vitest": "4.1.10",
-    "zod": "3.25.76"
+    "vitest": "4.1.12",
+    "zod": "4.6.7"
   },
   "engines": {
     "node": ">=20"

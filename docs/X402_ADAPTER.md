@@ -1,6 +1,6 @@
 # x402 Adapter (Hedera-native)
 
-> Status: **implemented and proven end-to-end on Hedera testnet.** `src/settlement/x402/` ships a working `PaymentAdapter`, wire codec, facilitator client, and client-side payer. 31 offline unit tests (incl. drift guards against the real `@x402/hedera@2.20.0` constants) plus `npm run e2e:x402:testnet`, which passes **12/12 including real on-chain settlement** against Blocky402's testnet facilitator — a real `TransferTransaction` verified, settled, and confirmed SUCCESS on the mirror node.
+> Status: **implemented and proven end-to-end on Hedera testnet.** `src/settlement/x402/` ships a working `PaymentAdapter`, wire codec, facilitator client, and client-side payer. 31 offline unit tests (incl. drift guards against the installed `@x402/hedera@2.33.0` constants) plus `npm run e2e:x402:testnet`, which passes **12/12 including real on-chain settlement** against Blocky402's testnet facilitator — a real `TransferTransaction` verified, settled, and confirmed SUCCESS on the mirror node.
 
 x402 is the HTTP-native pay-per-request standard built on the `402 Payment Required` status code. Hedera ships a native **`exact` scheme**: the client builds a *partially signed* `TransferTransaction` (HBAR or HTS), the facilitator sponsors the fee and submits it, and settlement is confirmed on-chain.
 
@@ -13,9 +13,15 @@ Hedron treats x402 as a first-class settlement rail (`x402`) alongside `hedera-h
 Pinned during implementation — earlier drafts of this doc cited the wrong repo.
 
 - Spec repo: <https://github.com/x402-foundation/x402> (`specs/schemes/exact/scheme_exact_hedera.md`). `coinbase/x402` also resolves but `x402-foundation` is canonical.
-- Packages: `@x402/hedera@2.20.0`, `@x402/core@2.20.0` (both optional peer deps). The unscoped `x402` package is a stale v1 line — do not use it.
+- Packages: `@x402/hedera@2.33.0`, `@x402/core@2.33.0` (dev dependencies; `@x402/hedera` exact-pins `@hiero-ledger/sdk@2.90.1`, the same copy Hedron uses). The unscoped `x402` package is a stale v1 line — do not use it.
 - Hedera docs: <https://docs.hedera.com/solutions/ai/x402>
 - Networks are CAIP-2 (`hedera:testnet`, `hedera:mainnet`), not short names, on the wire.
+
+## Asset transfer methods (2.33)
+
+Since 2.33 the Hedera exact scheme defines two `extra.assetTransferMethod` values. `cryptoTransfer` (the payer signs a `TransferTransaction`, the facilitator co-signs as `feePayer`) is the default whenever the field is absent. `transferExecutor` has the facilitator call `executeTransfer` on an admitted executor contract that holds or is allowed the payer's funds. A facilitator's `/supported` `extra.assetTransferMethods` lists the methods it implements and `extra.executors` lists the contract ids it admits for the second one (Blocky402 testnet advertised both on 2026-12-10).
+
+`X402HederaPayer` builds only the `cryptoTransfer` payload, and Hedron's requirements never set `assetTransferMethod`, so they resolve to `cryptoTransfer`. Hedron reads `feePayer` from `/supported` and ignores `executors`. `transferExecutor` is not supported (planned only if a pilot pays from a contract-held treasury). On `@x402/hedera@2.33.0` this still verifies and settles: `npm run e2e:x402:testnet` passed 12/12 on 2026-12-10, settlement `0.0.7162784@1796902603.446499308` (SUCCESS on the testnet mirror node).
 
 ## Module layout
 

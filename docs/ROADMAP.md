@@ -43,7 +43,7 @@ Quote verification (`src/quotes/`):
 
 Hedera Agent Kit v4 plugin (`src/adapters/hedera-agent-kit/`):
 
-- Six `BaseTool` subclasses (`hedron_list_agents`, `hedron_get_quote`, `hedron_approve_quote`, `hedron_pay`, `hedron_verify_receipt`, `hedron_get_audit_trail`) built against the shipped `@hashgraph/hedera-agent-kit@4.0.0` surface.
+- Six `BaseTool` subclasses (`hedron_list_agents`, `hedron_get_quote`, `hedron_approve_quote`, `hedron_pay`, `hedron_verify_receipt`, `hedron_get_audit_trail`) built against the shipped `@hashgraph/hedera-agent-kit` surface (4.0.0, now running on 4.2.0 with zod 4).
 - Policy bridge exposing Hedron's engine through HAK's four lifecycle stages, registered on `configuration.context.hooks` (HAK v4 has no plugin-level `policies` field).
 - `HedronCommercePort` seam with an in-process implementation driving the real Router + Broker, so `hedron_pay` runs the full verified flow rather than settling directly.
 - HAK, `@hiero-ledger/sdk` and zod are **optional peer dependencies**. Live Hedera I/O uses `@hiero-ledger/sdk`. Do not reintroduce `@hashgraph/sdk`.

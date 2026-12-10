@@ -41,6 +41,12 @@ import { X402HederaAdapter } from '../src/settlement/x402/adapter'
 import { X402HederaPayer } from '../src/settlement/x402/client'
 import { HBAR_ASSET_ID, HEDERA_TESTNET_CAIP2 } from '../src/settlement/x402/mapping'
 import { decodePaymentHeader } from '../src/settlement/x402/wire'
+import {
+  mockQuoteSignature,
+  quoteCoreHash,
+  type QuoteCore,
+  type UnsignedQuote,
+} from '../src/quotes'
 import type { QuoteResponse } from '../src/types'
 import { loadEnvIfNeeded } from '../src/utils/env'
 
@@ -85,20 +91,48 @@ async function mirrorGet(path: string): Promise<{ status: number; body: unknown 
   return { status: res.status, body }
 }
 
-/** A fixed-HBAR quote shaped like something the Router would emit. */
+/**
+ * A fixed-HBAR x402 quote shaped like something the Router would emit.
+ *
+ * The adapter reads `quote.paymentRequirement` as the signed, agreed terms and
+ * refuses to build a wire requirement that drifts from it, so this must carry a
+ * real requirement bound to the quote core hash — exactly as
+ * `Router.mockQuoteFromCapability` stamps it. A hand-rolled cast without
+ * `paymentRequirement` crashes in `createPaymentRequirement`.
+ */
 function buildQuote(payTo: string): QuoteResponse {
   const now = Date.now()
-  return {
+  const expiresAt = new Date(now + 180_000).toISOString()
+  const actionHash = 'e'.repeat(64)
+  const core: QuoteCore = {
     quoteId: `e2e-quote-${now}`,
-    agentId: 'e2e-provider',
+    quoteRequestId: `e2e-qreq-${now}`,
+    intentId: `e2e-intent-${now}`,
     correlationId: `e2e-corr-${now}`,
-    capability: 'e2e.x402.probe',
-    pricing: { kind: 'fixed-hbar', amountTinybar: AMOUNT_TINYBAR },
-    expiresAt: new Date(now + 180_000).toISOString(),
-    actionHash: 'e'.repeat(64),
-    quoteHash: 'f'.repeat(64),
-    payTo,
-  } as unknown as QuoteResponse
+    agentId: 'e2e-provider',
+    capabilityId: 'e2e.x402.probe',
+    pricing: { kind: 'fixed-hbar', amountTinybar: AMOUNT_TINYBAR, rail: 'x402' },
+    actionHash,
+    policyRequirements: {},
+    expiresAt,
+  }
+  const unsigned: UnsignedQuote = {
+    ...core,
+    paymentRequirement: {
+      rail: 'x402',
+      asset: { kind: 'hbar' },
+      amount: AMOUNT_TINYBAR,
+      recipient: payTo,
+      expiresAt,
+      actionHash,
+      quoteHash: quoteCoreHash(core),
+      correlationId: core.correlationId,
+    },
+  }
+  return {
+    ...unsigned,
+    signature: mockQuoteSignature({ id: core.agentId }, unsigned),
+  }
 }
 
 async function tierA(): Promise<{ feePayer?: string; facilitator: X402FacilitatorClient }> {
