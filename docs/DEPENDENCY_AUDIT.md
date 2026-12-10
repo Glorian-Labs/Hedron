@@ -47,7 +47,7 @@ What clears them: an `ethers` release that moves `ws` to ≥8.23, then SDK and H
 
 Worth being precise rather than alarmist:
 
-- The `protobufjs` advisories require **attacker-controlled `.proto` schemas or descriptors**. Hedron parses no untrusted schemas; protobuf here only decodes Hedera network responses.
+- The three `protobufjs` advisories (GHSA-vr58-973w-rrxh unbounded recursion in `Any.fromObject`, GHSA-85hq-9rm8-3w8q decoding across field and message boundaries on malformed input, GHSA-v773-3wx6-qc35 DoS from oversized integer literals in ProtoJSON and Text Format) are reached by feeding **attacker-controlled protobuf or ProtoJSON input to a decoder**. Hedron parses no untrusted schemas and decodes only Hedera consensus/mirror responses from the endpoints it dialled.
 - `ws` and `ethers` arrive through the Hedera SDK's and HAK's WebSocket/EVM paths. The three `ws` advisories (GHSA-58qx-3vcg-4xpx, GHSA-96hv-2xvq-fx4p, GHSA-37g9-w4hg-h9qr) are memory disclosure and memory-exhaustion DoS on an open WebSocket. Hedron's x402 rail uses HTTPS to a facilitator and REST to a mirror node — it opens no WebSocket.
 - `@hashgraph/hedera-agent-kit` is an **optional peer dependency**; consumers who never load the HAK adapter never install it.
 
