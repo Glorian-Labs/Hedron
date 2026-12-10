@@ -104,6 +104,7 @@ CI runs the unit, lint, typecheck, and contract paths only. Integration tests ne
 
 ## Next steps
 
+- [`RUNBOOK.md`](RUNBOOK.md) — operating Hedron: provisioning, failure recovery, key rotation
 - [`ARCHITECTURE.md`](ARCHITECTURE.md) — components and lifecycle
 - [`ROUTER_BROKER.md`](ROUTER_BROKER.md) — the commerce loop in detail
 - [`HEDERA_AGENT_KIT_PLUGIN.md`](HEDERA_AGENT_KIT_PLUGIN.md) — plug Hedron commerce into a HAK v4 agent

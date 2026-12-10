@@ -9,6 +9,14 @@ Hedron is a Hedera-native agentic commerce SDK and Router/Broker runtime. These 
 - [`ROUTER_BROKER.md`](ROUTER_BROKER.md) — the canonical commerce loop
 - [`SECURITY_MODEL.md`](SECURITY_MODEL.md) — threats, invariants, default-deny posture
 
+## Operating Hedron
+
+- [`RUNBOOK.md`](RUNBOOK.md) — provision an operator and audit topic, run the loop, verify a receipt, read a manifest, recover from failures, rotate a key
+- [`policies/privacy.md`](policies/privacy.md) — what Hedron writes on-ledger and stores off it
+- [`policies/acceptable-use.md`](policies/acceptable-use.md) — permitted use, operator obligations, what the code enforces today
+- [`policies/incident-response.md`](policies/incident-response.md) — severities and first moves, including operator-key compromise
+- [`policies/key-handling.md`](policies/key-handling.md) — secrets inventory, storage, rotation
+
 ## Schemas and proofs
 
 - [`HCS_RECEIPTS.md`](HCS_RECEIPTS.md) — HCS event taxonomy + verifiable receipt schema
