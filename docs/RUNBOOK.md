@@ -32,7 +32,9 @@ The operator is a single Hedera account that does three distinct jobs:
 One key, three jobs, is a deliberate simplification for v0.2. Splitting the
 audit submitter from the payer is **planned** and depends on a Broker that
 accepts a separate submit signer (`src/hcs/hiero.ts:hieroClient` currently
-derives both from `HEDERA_OPERATOR_KEY`).
+derives both from `HEDERA_OPERATOR_KEY`). The practical consequence: the key
+that proves authorship of your audit trail is the same key that spends, so its
+blast radius is both at once.
 
 The Broker never holds a payer key in its own state. Signing is a callback
 (`RunFlowInput.signPayment`), so an operator can keep the key in a signer
@@ -49,8 +51,9 @@ nothing in `src/broker` reads a key.
    operator: a self-payment nets to zero and the facilitator rejects it with
    `invalid_exact_hedera_payload_amount_mismatch`.
 3. The recipient must not be a network fee account (`0.0.98`, `0.0.800`–`0.0.802`).
-   Settlement verification requires an exact credit to the recipient, and fee
-   accounts receive credits from unrelated entries in the same transaction.
+   Settlement verification requires **exactly one** credit entry to the
+   recipient for the receipt's exact amount, and fee accounts receive credits
+   from unrelated entries in the same transaction.
 
 What the operator account pays for: one topic creation, one HCS message per
 flow event (19 messages across the three scenarios in the recorded run), and
@@ -92,7 +95,7 @@ HEDRON_EVIDENCE_DIR=                  # defaults to ./evidence
 `hedera:testnet`. `https://api.blocky402.com` (no `testnet.`) also answers 200
 on `/supported` but advertises `hedera:MAINNET` with a different fee payer and
 requires an API key. A reachability check will not catch the mistake — only the
-CAIP-2 network in the response body differs. `demo/testnet.ts:155` asserts
+CAIP-2 network in the response body differs. `demo/testnet.ts` asserts
 `supportsHederaNetwork('hedera:testnet')` and aborts otherwise, so the guard is
 in the code, not just in this document.
 
@@ -165,9 +168,11 @@ all intentional:
 - The topic cannot be re-keyed or deleted. There is no undo.
 - Rotating the operator key therefore means a **new topic**. See §9.
 
-Pin the printed id in `.env` immediately. A verifier reads the submit key from
-the mirror node and refuses a topic that has none
-(`src/receipts/mirror.ts:84-85`).
+Pin the printed id in `.env` immediately, and publish the operator **public**
+key beside it. A verifier reads the submit key from the mirror node, refuses a
+topic that has none, and refuses a topic whose submit key is not the one it was
+given (`src/receipts/mirror.ts:87-99`). The expected key is a required option,
+so a verifier cannot accidentally skip the check.
 
 `HEDRON_HCS_RECEIPT_TOPIC_ID` and `HEDRON_HCS_POLICY_TOPIC_ID` are reserved
 config keys. Nothing writes to them. A separate policy topic with published
@@ -197,7 +202,14 @@ Three scenarios, in order:
    transfer, the facilitator settles it, a fixture provider returns canned
    data, the Broker issues a `completed` receipt.
 3. **replay** — the same intent and quote again. Expect the *same* receiptId
-   and zero new payments, `/settle` calls, or HCS messages.
+   and zero new payments, `/settle` calls, or HCS messages. Idempotency is
+   keyed on the signed quote (`quoteId` + `paymentRequirement.quoteHash`), not
+   on the caller's `correlationId`, so re-labelling the intent does not buy a
+   second settlement. The key is shared across every Broker in the process
+   (`src/broker/index.ts`, module-level `flows` map), so a second Broker
+   instance cannot re-pay the same quote either. `runFlow` also refuses an
+   intent whose `correlationId` differs from the one the quote was signed with
+   (`QuoteMismatchError`).
 
 Each HCS message waits for its network receipt, so the run takes a minute or
 more. Exit code is 0 only if all three scenarios behave and both receipts
@@ -220,7 +232,7 @@ Each run writes to `evidence/testnet/<runId>/`:
 | `receipt-deny.json` | the denied flow's receipt |
 | `receipt-allow.json` | the settled flow's receipt |
 | `provider-result.json` | the fixture provider's output |
-| `manifest.json` | `hedron-run-manifest-v1`: ids, hashes, links, verifier output, limitations |
+| `manifest.json` | `hedron-run-manifest-v1`: ids, hashes, links, verifier output, the pinned `verifyCommand`, limitations |
 
 What to read first in `manifest.json`:
 
@@ -228,7 +240,7 @@ What to read first in `manifest.json`:
 - `commit` — the tree the run came from. A value ending in `+dirty`, or
   `unknown`, means the evidence cannot be tied to a tree; treat the run as
   indicative only. The manifest does not currently refuse `ok: true` on a dirty
-  tree — that gate is **planned** (`demo/testnet.ts:309`).
+  tree — that gate is **planned** (`gitCommit()` in `demo/testnet.ts` stamps it, nothing gates on it).
 - `scenarios.*.hcsSequenceRange` with the mirror URL beside it — the messages a
   reviewer can read for themselves.
 - `scenarios.allow.paymentTransactionId` — the on-ledger payment, linked to
@@ -246,8 +258,13 @@ previous run's output untracked makes the next run stamp `+dirty`.
 This needs no account and no key. It reads the receipt file, the audit topic,
 and the settlement transaction.
 
+`--submit-key` is **required**. The receipt names its own topic, so a verifier
+that let the receipt choose which topic key to trust would only be proving the
+chain is internally consistent, not that it is yours.
+
 ```bash
-npm run verify:receipt -- evidence/testnet/<run>/receipt-allow.json
+npm run verify:receipt -- evidence/testnet/<run>/receipt-allow.json \
+  --submit-key <operator-public-key-hex>
 ```
 
 Verified from this checkout against the recorded run:
@@ -264,44 +281,42 @@ topic     0.0.11818532 messages 28–38
 ✔ quoteVerified
 ✔ policyConsistent
 ✔ status
-✔ topicSubmitKey     02b8ae00…403c, written by 0.0.9050506
+✔ topicSubmitKey     02b8ae00480fe5ed3323554cf55fde91f8b5e9a0f61fc7f160029b0c9b6e9e403c, written by 0.0.9050506
 ✔ settlement         0.0.7162784@1796902112.923462867 SUCCESS at 1796902119.842690936, 1000 → 0.0.11818531
 
 Receipt verified ✅
 ```
 
 Exit code 0 only when every check passes. A denied flow verifies too, with
-`settlement: no settlement: the flow ended before payment`.
+`settlement: no settlement: the flow ended before payment` — verified from this
+checkout on `receipt-deny.json`, messages 20–27, same pinned key.
 
-### Always pin the submit key
+### The pin cannot be skipped
 
-```bash
-npm run verify:receipt -- <receipt.json> --submit-key <operator-public-key-hex>
-```
-
-Without `--submit-key`, the verifier accepts **any** topic that exists, is not
-deleted, and has *some* submit key — including a topic the receipt's author
-created themselves. The receipt names its own topic, so an unpinned run proves
-"this chain is internally consistent", not "this chain is Hedron's".
-
-Verified both ways from this checkout. Correct key:
+Omitting `--submit-key` is a usage error, not an unpinned pass. Verified from
+this checkout:
 
 ```
-✔ topicSubmitKey     02b8ae00…403c, written by 0.0.9050506
-Receipt verified ✅                                        (exit 0)
+--submit-key is required: a receipt does not get to choose which topic key to trust
+usage: npm run verify:receipt -- <receipt.json> --submit-key <hex> [--network testnet|mainnet] [--mirror <url>] [--json]
 ```
 
-Wrong key:
+A wrong key fails the topic check and the whole run:
 
 ```
 ✗ topicSubmitKey     topic submit key is not the expected key
 Verification FAILED ❌                                      (exit 1)
 ```
 
-So publish your operator public key and the topic id wherever you publish
-receipts, and pass them. Making the pin **required** — and putting it into the
-manifest's own `verifyCommand` — is **planned**; the finding is
-`CRITICAL 2b` in `docs/internal/reviews/hcs-testnet-loop.md`.
+Each live run now writes the pinned command into its own manifest, so a
+reviewer copies it rather than reconstructing it:
+
+```
+"verifyCommand": "npm run verify:receipt -- evidence/testnet/run_20261210T112847Z/receipt-allow.json --submit-key 02b8ae00480fe5ed3323554cf55fde91f8b5e9a0f61fc7f160029b0c9b6e9e403c"
+```
+
+Publish your operator public key and the topic id wherever you publish
+receipts. Without them nobody can run the command.
 
 ### Tamper check
 
@@ -317,13 +332,45 @@ A receipt with any field edited and nothing else changed fails immediately:
 The control that matters is `anchoring`: `receiptHash` inside `RECEIPT_ISSUED`,
 on a topic only the operator can write to.
 
-Two known limits of the settlement check, both confirmed:
+### Range widening
 
-- `hcsSequenceEnd` is not covered by the anchor hash, so a receipt's declared
-  range can be widened after issuance. Fix **planned** — finding `HIGH 1`.
-- The settlement transaction carries no on-ledger reference to the flow. The
-  link is the operator's `PAYMENT_VERIFIED` event. Payer and time-window
-  binding are **planned** — finding `CRITICAL 2`.
+`hcsSequenceEnd` is outside the anchor hash, so a receipt's declared range can
+still be edited after issuance. The chain check now rejects the result instead
+of accepting it: every event in the declared range must belong to the receipt's
+own flow, so a range widened to swallow another flow fails
+(`src/receipts/index.ts`). Verified from this checkout by widening the deny
+receipt's range from 20–27 to 20–38, which covers the allow flow:
+
+```
+✗ chainIntegrity     event count mismatch: the range contains events from another flow
+Verification FAILED ❌
+```
+
+Widening into unindexed territory fails earlier, on the read:
+
+```
+✗ chainIntegrity     could not read the event range: mirror node has 11 of 13 messages for topic 0.0.11818532 [28, 40]
+```
+
+### What binds a settlement to a flow
+
+The settlement transaction still carries no on-ledger memo naming the flow.
+The binding is a set of checks the verifier runs against the mirror node
+(`src/receipts/mirror.ts`), all of them **today**:
+
+| Check | Rejects |
+|---|---|
+| exactly one credit entry to `receipt.recipient` | two credits that sum to the receipt amount |
+| credited amount equals `receipt.amount` | any under- or over-payment |
+| `receipt.payerAccount` debited at least the amount | a transfer paid by somebody else |
+| whole-number amounts only | a non-integer mirror amount, which returns a failed check rather than throwing |
+| consensus time within quote → receipt, ±120s skew | a transfer that predates the quote or postdates the receipt |
+| exactly one flow on the topic cites the `settlementId` | two receipts citing one transfer |
+
+The one-citing-flow check reads the whole topic (`MirrorHcsReader.readAll`) and
+counts distinct `flowId`s on `PAYMENT_VERIFIED` events naming that
+`settlementId`. `payerAccount` is new on the receipt; receipts issued before it
+omit the field, and a verifier then cannot check the payer.
 
 ### Optional integration gate
 
@@ -355,7 +402,14 @@ SKIPPED: RUN_HEDERA_INTEGRATION is not "true". No live checks were run.
 | `incomplete_chunks: sequence range cuts through a chunked message` | the range starts or ends inside a chunked event | the range is wrong; an event over 1024 bytes spans several sequence numbers |
 | `settlement transaction not found on the mirror node` | mirror lag, or a wrong transaction id | retry; then check HashScan |
 | `recipient … was credited N, receipt says M` | the receipt does not match the ledger | treat the receipt as invalid, not the mirror |
-| verifier exits 1 with a bare `RangeError`/`SyntaxError` and no per-check verdict | malformed mirror JSON reaches `BigInt()` | known gap, finding `MEDIUM 1`; re-run against another mirror |
+| `recipient … has N credit entries; a payment is one` | the transfer credits the recipient more than once | the receipt's single amount does not describe the transfer; treat it as invalid |
+| `payer … debited N, receipt says M` | the transfer was not funded by the receipt's `payerAccount` | the receipt does not describe this transfer |
+| `settlement consensus time is outside the quote-to-receipt window` | the transfer predates the quote or postdates the receipt (±120s skew) | an unrelated transfer is being cited; check the transaction id |
+| `settlement … is cited by N flows` | two flows on the topic claim one transfer | withdraw both receipts; see `docs/policies/incident-response.md` §5 |
+| `transfer amount is not a whole number` | the mirror returned a non-integer amount | a failed check, not a crash; re-read the transaction |
+| `--submit-key is required` | the pin was omitted | pass the operator public key; there is no unpinned mode |
+| `payment requirement diverges from the verified quote: …` | the payment adapter returned terms the quote did not agree to | the flow terminates with a `failed` receipt and signs nothing; audit the adapter |
+| `QuoteMismatchError` on `correlationId` | the intent's correlation id differs from the quote's | reuse the correlation id the quote was signed with |
 | flow throws after settlement, retry re-throws the same error | by design — the failed attempt stays cached so a retry cannot pay twice | investigate the original error; do not retry to "clear" it |
 
 Two rules when a live run fails mid-flow:
@@ -366,9 +420,11 @@ Two rules when a live run fails mid-flow:
    payment.
 2. **Check the topic before concluding nothing happened.** A flow that failed
    after `PAYMENT_VERIFIED` has evidence on the topic. Read the range on the
-   mirror node. Current in-memory idempotency does not survive a restart, so a
-   restart is the dangerous moment, not the error itself (finding `HIGH 2`;
-   a durable store is **planned**).
+   mirror node. Idempotency is in process memory and does not survive a
+   restart, so a restart is the dangerous moment, not the error itself. A
+   durable store is **planned**; until it lands, do not restart the Broker
+   while a quote is still inside its validity window if you cannot account for
+   every flow against it.
 
 ---
 

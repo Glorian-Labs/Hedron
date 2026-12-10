@@ -66,15 +66,18 @@ them is **planned**.
 | Broker holds no payer key — signing is the `signPayment` callback | today | `src/broker/index.ts`, `RunFlowInput.signPayment` |
 | No `console.*` anywhere in `src/` — no path logs a key | today | verified by grep across `src/` |
 | Config stores a *reference*, not the key: `operatorKeyRef: 'env:HEDERA_OPERATOR_KEY'` | today | `src/config/index.ts:92` |
-| The key is read only where it is used (`hieroClient`, `X402HederaPayer`) | today | `demo/testnet.ts:115, 159-164` |
+| The key is read only where it is used (`hieroClient`, `X402HederaPayer`) | today | `demo/testnet.ts`, operator key read once for the client and once for `X402HederaPayer` |
 | Run evidence contains ids and hashes only — no key material | today | `evidence/testnet/<run>/manifest.json` |
 | `HEDERA_OPERATOR_KEY=REPLACE_ME` is rejected, not silently used | today | `demo/testnet.ts:116-118` |
 | Real transactions require explicit `RUN_HEDERA_INTEGRATION=true` | today | `demo/testnet.ts:111-113` |
 | `gitleaks` in CI on every push, plus full-history scan | today | `.github/workflows/ci.yml` |
 | `npm run secrets:scan` for a local pre-push check | today | `package.json`; **gitleaks must be installed locally — it is not a repo dependency** |
+| The operator public key must be pinned to verify a receipt (`--submit-key` is required) | today | `scripts/verify-receipt.ts`, `MirrorVerificationOptions.expectedSubmitKey` |
+| The audit topic's submit key must equal the pinned key, or verification fails | today | `src/receipts/mirror.ts` |
+| Live runs write the pinned verify command into the run manifest | today | `demo/testnet.ts`, `manifest.verifyCommand` |
 | Automatic redaction in error messages | planned | no sanitiser exists in `src/errors` |
 | HCS payload screening for key-shaped values | planned | `src/hcs/index.ts` has no payload inspection |
-| Separate audit-submitter and payer keys | planned | `src/hcs/hiero.ts` |
+| Separate audit-submitter and payer keys | planned | `src/hcs/hiero.ts` derives both from `HEDERA_OPERATOR_KEY` |
 | Keyset verification across a rotation | planned | `verifyReceiptOnMirror` takes one `expectedSubmitKey` |
 
 The claim in `docs/SECURITY_MODEL.md` that "the HCS emit wrapper rejects events
@@ -93,9 +96,11 @@ Both accept raw 64-hex or DER (`302e02...`). A key parsed with the wrong type
 fails at client construction, before any network call — a loud failure, which
 is the right one.
 
-The public key is **not** a secret and must be published: a verifier needs it
-for `--submit-key`. Publish the operator public key and audit topic id together
-wherever you publish receipts.
+The public key is **not** a secret and must be published: `--submit-key` is a
+required argument, so a receipt cannot be verified at all without it. Publish
+the operator public key and audit topic id together wherever you publish
+receipts. A live run prints the full pinned command and writes it to the run
+manifest; that command is the thing to publish.
 
 ---
 

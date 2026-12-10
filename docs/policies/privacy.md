@@ -48,12 +48,15 @@ settlement id and hash, the execution result **hash**, and the receipt.
 
 The receipt itself (`VerifiableReceipt`) carries the topic id, sequence range,
 four content hashes, the rail, the asset, the amount, the recipient account,
-the status, and a failure reason when it failed.
+the **payer account**, the status, and a failure reason when it failed. The
+payer account is new: it is what lets a verifier check that the named transfer
+was funded by the account the receipt claims, and it means the payer is
+disclosed in the receipt file as well as on the ledger.
 
 Beyond the topic, every HCS message also publishes, through Hedera itself:
 
-- the **payer account** of each message — visible on the mirror node and used
-  by the verifier (`src/receipts/mirror.ts:74`)
+- the **payer account** of each message — visible on the mirror node and
+  reported by the verifier as the topic's submitters (`src/receipts/mirror.ts`)
 - consensus timestamps
 - the settlement transaction: payer account, recipient account, amount, and
   result
@@ -107,18 +110,17 @@ new capability goes live.
 | Operator private key | `.env`, operator's own secret store | until rotated |
 | Facilitator API key | `.env` | until rotated |
 | Agent cards and capabilities | process memory (`src/registry`) | process lifetime |
-| Flow idempotency state | process memory (`src/broker/index.ts:106`) | process lifetime |
-| Settlement idempotency cache | process memory (`src/settlement/index.ts:34`) | process lifetime |
+| Flow idempotency state, keyed on the signed quote | process memory (module-level `flows` map, `src/broker/index.ts`) | process lifetime |
+| Settlement idempotency cache | process memory (`src/settlement/index.ts`, `idempotencyCache`) | process lifetime |
 | Execution results (full, not hashed) | returned to the caller; Hedron does not persist them | caller's choice |
 | Run evidence (`receipt-*.json`, `manifest.json`) | `evidence/testnet/<run>/` on the operator's disk | until deleted |
 
 Hedron has **no database**. There are no `writeFileSync`/`readFileSync` calls
 anywhere in `src/` — the only writer is `demo/testnet.ts`, which writes run
 evidence. Everything else is in-memory and dies with the process. A durable
-store is **planned** (Phase 3 in `docs/internal/GTM_PLAN.md`); when it arrives,
-this table and the retention section below need rewriting, because the first
-persistent copy of flow data will be the first thing a retention policy can
-actually govern.
+store is **planned**; when it arrives, this table and the retention section
+below need rewriting, because the first persistent copy of flow data will be
+the first thing a retention policy can actually govern.
 
 Hedron performs **no telemetry and no analytics**. There are no `console.*`
 calls in `src/` and no outbound network calls other than: the Hedera network,
@@ -137,8 +139,11 @@ third parties see what §2 describes.
 | Provider agents | the action descriptor you send them | the caller's intent |
 
 The mirror node also learns which receipts you are interested in, since
-verification reads are unauthenticated GETs. An operator who cares can run
-their own mirror node and set `HEDERA_MIRROR_NODE_URL`.
+verification reads are unauthenticated GETs. Verifying a settled receipt reads
+the **whole** audit topic, not just the receipt's range: the check that one
+settlement transaction is cited by only one flow has to see every
+`PAYMENT_VERIFIED` event on the topic. An operator who cares can run their own
+mirror node and set `HEDERA_MIRROR_NODE_URL`.
 
 Receipts carry `verification.mirrorHints`, but a verifier must choose its own
 mirror rather than trust the receipt's — that is why `mirrorNodeUrl` is a

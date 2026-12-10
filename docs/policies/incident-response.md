@@ -23,13 +23,13 @@ re-sending with `[URGENT]`.
 | **P0** | The operator key is or may be compromised, or value moved that policy should have stopped | key leaked; a settlement with no matching flow; a payment above the configured cap |
 | **P1** | The audit trail is wrong, unverifiable, or carries data it must not | a published receipt fails verification; personal data or a secret written to a topic; two receipts citing one transaction |
 | **P2** | The loop is unavailable or degraded, with no value or evidence loss | facilitator down; mirror node lagging past `indexWaitMs`; flows failing before payment |
-| **P3** | Defect with a workaround and no value or evidence at risk | verifier crashes on malformed mirror JSON (`MEDIUM 1`); a doc contradicts the code |
+| **P3** | Defect with a workaround and no value or evidence at risk | a doc contradicts the code; a flow fails on a transient mirror read |
 
 Severity is set on first evidence and only ever revised upward during
-response. Two findings in the current review would be P0 if exploited in a live
-deployment — `CRITICAL 1` (settlement terms unbound from the quote) and
-`HIGH 2` (one quote payable twice) — so an unexplained overspend starts at P0,
-not P2.
+response. An unexplained overspend starts at **P0**, not P2. The Broker now
+refuses a payment requirement that diverges from the verified quote and keys
+idempotency on the signed quote, so an overspend that happened anyway means
+either a key incident or a control that did not behave as documented — both P0.
 
 ---
 
@@ -106,13 +106,19 @@ transfer with no matching flow.
 3. Read the flow's full range on the audit topic. Compare, in this order:
    the quote's `paymentRequirement` (amount, asset, recipient), the
    `POLICY_EVALUATED` decision, the `PAYMENT_REQUIRED` requirement, the
-   `PAYMENT_VERIFIED` settlement, and the receipt. A divergence between the
-   quote and the requirement is `CRITICAL 1`; the same `quoteId` settled twice
-   under different `correlationId`s is `HIGH 2`.
-4. Identify the payment adapter in use and whether it was yours. The adapter
-   chooses amount, asset and recipient today, and the Broker does not check
-   them against the verified quote.
-5. If the transfer has no corresponding `PAYMENT_VERIFIED` event on your topic,
+   `PAYMENT_VERIFIED` settlement, and the receipt. The Broker refuses a
+   requirement that diverges from the verified quote on rail, amount,
+   recipient, `actionHash`, `correlationId`, `quoteHash` or asset, so a
+   divergence that reached the rail is a control failure, not a known gap.
+4. Check for a repeat settlement on one quote. Idempotency is keyed on
+   `quoteId` + `paymentRequirement.quoteHash`, not on `correlationId`, and the
+   map is shared across Brokers in a process — so the same quote settled twice
+   means the process restarted inside the quote's validity window. That is the
+   remaining gap: idempotency is in memory, and a durable store is **planned**.
+5. Identify the payment adapter in use and whether it was yours. The adapter
+   may add rail metadata only; anything that changes what is paid, to whom, or
+   for which quote terminates the flow with a `failed` receipt.
+6. If the transfer has no corresponding `PAYMENT_VERIFIED` event on your topic,
    treat it as a P0 key incident (§3), not an adapter bug.
 
 ---
@@ -128,11 +134,22 @@ transfer with no matching flow.
   `RECEIPT_ISSUED`. The published artefact is not the issued receipt. P1.
 - `✗ chainIntegrity` → the range is wrong or an event is missing. Check whether
   the range cuts a chunked event (`incomplete_chunks`) before concluding
-  tampering.
-- `✗ topicSubmitKey` → the receipt names a topic that is not yours. Treat as
-  forgery, not error. P1 escalating to P0 if your key could have produced it.
+  tampering. `event count mismatch: the range contains events from another
+  flow` means the declared range was widened past the receipt's own flow —
+  `hcsSequenceEnd` is outside the anchor hash, so the file can say anything,
+  but the chain check refuses it.
+- `✗ topicSubmitKey` → the receipt names a topic whose submit key is not the
+  one you pinned. Treat as forgery, not error. P1 escalating to P0 if your key
+  could have produced it.
 - `✗ settlement` with a credit mismatch → the receipt disagrees with the
   ledger. The ledger is right.
+- `✗ settlement … is cited by N flows` → two flows on the topic claim one
+  transfer. See the double-claim entry below. P1.
+- `✗ settlement consensus time is outside the quote-to-receipt window` → the
+  receipt names a transfer that predates its quote or postdates its issuance
+  (±120s skew). The receipt does not describe that transfer.
+- `✗ settlement payer … debited N` → the transfer was not funded by the
+  receipt's `payerAccount`.
 - `range_incomplete` → mirror lag. Retry before escalating; this is usually P2.
 
 **Personal data or a secret reached a topic.** It is permanent — no delete, no
@@ -146,10 +163,18 @@ edit. Do not attempt mitigation theatre.
    payload guard that would have blocked it is **planned**
    (`docs/policies/privacy.md` §3).
 
-**Two receipts citing one transaction.** Verification passes for both today
-(`CRITICAL 2`). Withdraw both receipts, identify which flow actually paid using
-the consensus timestamp against each quote's validity window, and re-issue only
-that one.
+**Two receipts citing one transaction.** Both now **fail** verification:
+`settlement <id> is cited by N flows`. The verifier reads the whole topic and
+counts the distinct flows whose `PAYMENT_VERIFIED` events name that
+`settlementId`. Treat the failure as the alarm it is — withdraw both receipts,
+identify which flow actually paid using the consensus timestamp against each
+quote's validity window, and re-issue only that one. Two citing flows on your
+own topic means your own process paid once and claimed twice; find out how.
+
+Note the scope: this check works because both claims sit on the same audit
+topic. A single receipt in isolation still cannot be checked against claims on
+*other* topics; that needs a `transactionId → receiptId` index the verifier
+does not have (§8).
 
 ---
 
@@ -171,9 +196,12 @@ verifiable failed receipt. That is working as designed, not an incident.
 
 1. Write it up: timeline in UTC, the ids involved, root cause, what the code
    did and did not prevent, and the fix.
-2. Add a failing test that reproduces it before the fix lands. The review suite
-   convention is `tests/unit/review/` with `it.fails` on attacks that currently
-   succeed, so the suite stays honest.
+2. Add a failing test that reproduces it before the fix lands, and keep it
+   after. `tests/unit/receipt-binding.test.ts` is the model: each case drives
+   one attack — a divergent requirement, a fresh correlation id on a paid
+   quote, a second Broker, two flows on one transfer, a transfer predating the
+   quote, verification without the submit key, a widened range, a non-integer
+   amount, two credits to the recipient — and asserts the refusal.
 3. Append a one-line lesson to `AGENTS.md` § Learned if it is the kind of thing
    that would otherwise be relearned.
 4. Update the affected policy or runbook section in the same change. A document
@@ -193,8 +221,9 @@ Stated plainly, because a reviewer will ask:
 - **Revoke a receipt.** A superseding attestation is the only mechanism, and it
   is **planned**.
 - **Reverse a Hedera transfer.** Settlement is final.
-- **Detect a double-claimed transaction from a single receipt.** It needs a
-  `transactionId → receiptId` index the verifier does not have; **planned**
+- **Detect a double-claimed transaction across separate audit topics.** Within
+  one topic the verifier catches it; a claim on somebody else's topic needs a
+  `transactionId → receiptId` index the verifier does not have. **Planned**
   with the durable store.
 - **Stop a running Broker from the outside.** No admin surface exists; stop the
   host process.

@@ -25,10 +25,10 @@ exist (`HEDERA_NETWORK=mainnet`, `validateForNetwork` enforces that mainnet
 requires real credentials and rejects `DEMO_MODE=mock`) but no part of Hedron
 has been exercised on mainnet.
 
-Do not describe a testnet run as production, and do not place real value behind
-the Broker until the findings in
-`docs/internal/reviews/hcs-testnet-loop.md` are fixed. Three of them let a
-verifying command print a green tick over something false.
+Do not describe a testnet run as production. Before placing real value behind
+the Broker, read §5 and satisfy yourself about the **planned** rows: durable
+idempotency across a restart, HCS payload screening, a separate audit-submitter
+key, rate limiting, and a signed HTTP boundary. None of those exist yet.
 
 The Solidity in `contracts/` is unaudited reference material for example
 agents. It is not in the commerce trust path and receipts do not depend on it.
@@ -53,18 +53,26 @@ produces. Do not use it where a payment service or money-transmission licence
 is required and the operator does not hold one.
 
 **The audit trail.** Do not fabricate, backdate, or selectively publish
-receipts. Specifically prohibited, each corresponding to a known gap:
+receipts. Three of these are now refused by the verifier rather than left to
+operator honesty:
 
-- citing one settlement transaction in more than one receipt (`CRITICAL 2`)
-- publishing a receipt whose declared sequence range is wider than its flow
-  (`HIGH 1`)
+- citing one settlement transaction in more than one receipt — the verifier
+  counts the flows on the topic that cite a `settlementId` and fails when there
+  is more than one (**today**)
+- publishing a receipt whose declared sequence range is wider than its flow —
+  the chain check requires every event in the range to belong to the receipt's
+  flow (**today**)
+- verifying a receipt without pinning the topic submit key — `--submit-key` is
+  required and the run aborts without it (**today**)
+
+Still an operator obligation, because no code can enforce it:
+
 - publishing receipts without also publishing the topic id and operator public
-  key needed to pin verification (`CRITICAL 2b`)
-- presenting a receipt verified without `--submit-key` as proof of Hedron
-  authorship
-
-The code does not stop any of these today. They are operator honesty
-obligations, which is exactly why they are written down.
+  key a third party needs to run the pinned command. A receipt nobody can pin
+  is not evidence. Each run's manifest carries the exact `verifyCommand`;
+  publish it.
+- presenting a single verified receipt as proof of a broader claim than it
+  makes. A receipt proves one flow.
 
 **Self-approval.** Do not route approval back through the model that requested
 the spend. Approval is a Broker gate (`RunFlowInput.approver`), and no tool
@@ -104,14 +112,18 @@ tenants. See `docs/policies/key-handling.md`.
    Configure them to your actual risk tolerance. A composed rule set ending in
    `policy.allow(...)` — as `demo/testnet.ts` does — is a demo posture, not an
    operating one.
-2. **Know that price caps are currently advisory.** `maxPricePerCall` and
-   `maxDailySpend` read the *quote's* price, and the Broker builds the receipt
-   from the *payment adapter's* numbers without comparing them
-   (`CRITICAL 1`). Until that is fixed, a cap constrains only adapters you
-   trust. Run only payment adapters you control.
+2. **Understand what makes a price cap binding.** `maxPricePerCall` and
+   `maxDailySpend` read the *quote's* price. That cap now carries through to
+   the rail: the Broker compares the adapter's payment requirement against the
+   verified quote on rail, amount, recipient, `actionHash`, `correlationId`,
+   `quoteHash` and asset, and terminates the flow with a `failed` receipt if
+   any of them diverge. An adapter can add rail metadata and nothing that
+   changes what is paid, to whom, or for which quote.
 3. **Fund deliberately.** The operator account is the payer. Keep its balance
-   proportionate to the spend you are willing to lose; in-memory idempotency
-   does not survive a restart (`HIGH 2`).
+   proportionate to the spend you are willing to lose. Idempotency is keyed on
+   the signed quote and shared across Brokers in the process, but it lives in
+   memory: a restart forgets it, and a quote still inside its validity window
+   becomes payable again.
 4. **Publish verification inputs** with any receipt you present as evidence:
    topic id, operator public key, and the exact `verify:receipt` command
    including `--submit-key`.
@@ -137,13 +149,22 @@ Useful to separate, because a reviewer will diff this list against `src/`.
 | Concurrent identical flows collapse to one settlement | today |
 | Denied flow signs nothing and calls no rail | today |
 | Audit topic requires a submit key; verifier rejects an open topic | today |
+| Verification requires the expected submit key; `--submit-key` is mandatory | today |
+| Settlement terms bound to the verified quote; a divergent requirement is refused | today |
+| Idempotency keyed on the signed quote, shared across Brokers in one process | today |
+| A new `correlationId` does not buy a second settlement on one quote | today |
+| Exactly one credit to the recipient, for the receipt's exact amount | today |
+| Payer account on the receipt checked against the transfer | today |
+| Settlement consensus time checked against the quote-to-receipt window | today |
+| One settlement transaction may be cited by one flow only | today |
+| A widened sequence range that swallows another flow fails the chain check | today |
+| Non-integer mirror amounts return a failed check, not an exception | today |
 | Receipt tamper-evidence via `receiptHash` in `RECEIPT_ISSUED` | today |
 | `RUN_HEDERA_INTEGRATION` opt-in before any real transaction | today |
 | Testnet assertion in the live demo | today |
-| HCS payload content screening (banned keys, size budget) | planned — `src/hcs/index.ts` |
-| Settlement terms bound to the verified quote | planned — `CRITICAL 1` |
-| Durable, cross-instance idempotency | planned — `HIGH 2` |
-| Required topic/key pinning in verification | planned — `CRITICAL 2b` |
+| HCS payload content screening (banned keys, size budget) | planned — `src/hcs/index.ts` has no payload inspection |
+| Durable idempotency surviving a Broker restart | planned — the `flows` map in `src/broker/index.ts` is in memory |
+| Separate audit-submitter and payer keys | planned — `src/hcs/hiero.ts` derives both from `HEDERA_OPERATOR_KEY` |
 | Per-tenant isolation or rate limiting | planned — no multi-tenant surface exists |
 | Signed inbound HTTP requests to the Broker (invariant I-8) | planned — there is no HTTP server in `src/`; `HEDRON_ROUTER_HTTP_PORT` and `HEDRON_BROKER_HTTP_PORT` are config keys nothing binds |
 
