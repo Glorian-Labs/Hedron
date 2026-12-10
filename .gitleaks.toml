@@ -27,4 +27,8 @@ regexes = [
     # long `facilitatorApiKey: env.HEDRON_X402_FACILITATOR_API_KEY` identifier
     # in src/config/index.ts — there is no literal value anywhere in the file.
     '''env\.HEDRON_[A-Z0-9_]*(KEY|SECRET|TOKEN)''',
+    # Public submit key of testnet audit topic 0.0.11818532. It is the
+    # operator's public key, quoted in the evidence manifest and the docs
+    # so a reviewer can pass --submit-key. Not a secret.
+    '''02b8ae00480fe5ed3323554cf55fde91f8b5e9a0f61fc7f160029b0c9b6e9e403c''',
 ]

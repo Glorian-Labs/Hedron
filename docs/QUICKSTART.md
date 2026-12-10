@@ -52,7 +52,36 @@ No HCS calls are made in mock mode. The chain is computed locally with the same 
 
 ## Optional Hedera testnet
 
-`npm run demo:testnet` is a placeholder until ROADMAP `v0.2.0-alpha.2`. It does not write HCS events or print a HashScan topic. When that milestone lands, the first run will provision an audit topic and the verifier will confirm events against the public mirror.
+`npm run demo:testnet` runs the loop on Hedera testnet with real transactions. It has no mock fallback and exits non-zero if anything is missing or unverified.
+
+Set in `.env`:
+
+```bash
+HEDERA_NETWORK=testnet
+HEDERA_OPERATOR_ID=0.0.xxxxx        # funded testnet account: pays and writes the audit topic
+HEDERA_OPERATOR_KEY=...             # its private key
+HEDERA_KEY_TYPE=ecdsa               # or ed25519
+HEDRON_X402_PAY_TO=0.0.yyyyy        # provider account; must differ from the operator
+RUN_HEDERA_INTEGRATION=true
+```
+
+It then:
+
+1. Creates an audit topic with the operator's key as submit key, unless `HEDRON_HCS_AUDIT_TOPIC_ID` is set.
+2. **Deny:** requests a capability priced over the policy cap. The Broker issues a failed receipt; nothing is signed or settled.
+3. **Allow:** requests `wallet.risk-score` for 1000 tinybar. The operator signs an x402 transfer, the facilitator settles it, a fixture provider returns canned data, and the Broker issues a receipt.
+4. **Replay:** runs the allowed flow again and gets the same receipt with no new payment or HCS message.
+5. Verifies both receipts through the public mirror node and writes `receipt-*.json` and `manifest.json` to `evidence/testnet/<run>/`.
+
+Each HCS message waits for its network receipt, so expect the run to take a minute or more. It spends a small amount of testnet HBAR on topic and message fees plus the 1000-tinybar payment.
+
+Anyone can then check a receipt without credentials:
+
+```bash
+npm run verify:receipt -- evidence/testnet/<run>/receipt-allow.json --submit-key <topic submit key>
+```
+
+`RUN_HEDERA_INTEGRATION=true npm run test:integration` runs the x402 probe and this demo together. Without the flag it prints `SKIPPED` and runs nothing.
 
 The live path that exists today is the x402 exact HBAR probe (`npm run e2e:x402:testnet`). See [`X402_ADAPTER.md`](X402_ADAPTER.md). Operator credentials stay in `.env`; never commit them.
 

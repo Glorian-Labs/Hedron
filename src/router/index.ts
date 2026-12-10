@@ -63,7 +63,7 @@ export class Router {
   mockQuoteFromCapability(
     req: QuoteRequest,
     card: AgentCard,
-    opts: { ttlMs?: number; now?: Date } = {},
+    opts: { ttlMs?: number; now?: Date; recipient?: string } = {},
   ): QuoteResponse {
     const cap = card.capabilities.find((c) => c.id === req.capabilityId)
     if (!cap) throw new Error(`capability ${req.capabilityId} not found on agent ${req.agentId}`)
@@ -94,7 +94,7 @@ export class Router {
         rail: pricing.rail,
         asset: { kind: 'hbar' as const },
         amount: pricing.kind === 'fixed-hbar' ? pricing.amountTinybar : '0',
-        recipient: `mock:${req.agentId}`,
+        recipient: opts.recipient ?? `mock:${req.agentId}`,
         expiresAt,
         actionHash,
         quoteHash: quoteCoreHash(core),

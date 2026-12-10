@@ -9,7 +9,7 @@
 
 import { AgentRegistry } from '../../registry'
 import { Router } from '../../router'
-import { Broker } from '../../broker'
+import { Broker, type SignPaymentContext } from '../../broker'
 import type { HcsEmitter } from '../../hcs'
 import type { RuleSet } from '../../policy'
 import type { PaymentAdapter } from '../../settlement'
@@ -42,6 +42,8 @@ export interface LocalCommercePortDeps {
   defaultCaller?: { id: string; role: 'user' | 'app' | 'agent' }
   /** Provider execution. Defaults to a mock result. */
   execute?: (action: unknown) => Promise<unknown>
+  /** Payer signing for real rails; passed through to `Broker.runFlow`. */
+  signPayment?: (ctx: SignPaymentContext) => Promise<string>
 }
 
 interface QuoteEntry {
@@ -131,6 +133,7 @@ export class LocalHedronCommercePort implements HedronCommercePort {
       ...(approval !== undefined
         ? { approver: async () => approval }
         : {}),
+      ...(this.deps.signPayment !== undefined ? { signPayment: this.deps.signPayment } : {}),
       execute:
         this.deps.execute ??
         (async (action: unknown) => ({ ok: true, action, via: 'hak-v4-plugin' })),

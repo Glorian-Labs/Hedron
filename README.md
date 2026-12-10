@@ -26,16 +26,19 @@ Hedron is **v0.2 in progress**. Public APIs may change until `v0.2.0` is tagged.
 
 What is proven today:
 
-- **Local loop.** `npm run demo:local` runs discover → quote → policy → pay → execute → receipt against in-memory mocks. Receipt verification is real; HCS and native settlement are mocked.
+- **Local loop.** `npm run demo:local` runs discover → quote → policy → pay → execute → receipt against in-memory mocks. Receipt verification is real; HCS and settlement are mocked.
 - **Quote trust boundary + HAK v4 plugin.** Quote signature, expiry, and `requirementConsistent` checks are required on `Broker.runFlow`. The Hedera Agent Kit plugin exercises that loop offline (`npm run example:hak`).
-- **x402 exact HBAR rail.** `npm run e2e:x402:testnet` settles a real `TransferTransaction` through a Hedera facilitator on testnet. That probe is the rail, not the full Broker + HCS loop.
+- **x402 exact HBAR rail.** `npm run e2e:x402:testnet` settles a real `TransferTransaction` through a Hedera facilitator on testnet. That probe covers the rail alone.
+- **Mirror-node read path.** `MirrorHcsReader` and the settlement check in `verifyReceiptOnMirror` have been run against the public testnet mirror node. No credentials are involved.
+- **Full loop on testnet.** `npm run demo:testnet` ran a policy deny, an allowed paid call, and a replay through `Broker.runFlow` on a real HCS topic with x402 settlement, then verified both receipts from the public mirror node. The run is recorded in [`evidence/testnet/run_20261210T112847Z/manifest.json`](evidence/testnet/run_20261210T112847Z/manifest.json): topic `0.0.11818532`, sequence ranges 20–27 (deny) and 28–38 (allow), payment `0.0.7162784@1796902112.923462867` crediting 1000 tinybar to the provider account. It is one run, HBAR only, with a fixture provider; the manifest lists its limitations.
+- **Credential-free verification.** `npm run verify:receipt -- evidence/testnet/run_20261210T112847Z/receipt-allow.json --submit-key 02b8ae00480fe5ed3323554cf55fde91f8b5e9a0f61fc7f160029b0c9b6e9e403c` re-checks that receipt against the mirror node from a clean clone. The submit key is the topic's public key, taken from the run manifest. The check covers the event chain, the anchored receipt hash, that key, and the settlement transaction's result, amount, recipient, payer, and time.
 
-What is not yet network-proven:
+Not implemented:
 
-- Native HCS emission and mirror-backed receipt verification (`src/hcs` is still a mock emitter).
-- Native HBAR / HTS settlement (`src/settlement/hedera` is a type surface; those rails mock-settle).
-- `npm run demo:testnet` is a placeholder until [`docs/ROADMAP.md`](docs/ROADMAP.md) `v0.2.0-alpha.2`.
-- x402 through `Broker.runFlow` with an HCS-anchored receipt, and HTS on the x402 rail.
+- Provider quote signatures with real keys. Quotes use the deterministic `hedron-mock-quote-sig-v1` scheme.
+- Durable idempotency. Replay protection is per process and in memory.
+- Direct HBAR / HTS settlement without x402 (`src/settlement/hedera` is a type surface), and a live HTS run on the x402 rail.
+- MCP server, hosted Router/Broker, mainnet.
 
 Do not treat logs, CI, or a passing rail probe as a completed commerce flow. A flow without a `RECEIPT_ISSUED` event on a public HCS topic did not succeed.
 
@@ -110,7 +113,14 @@ Without credentials, `npm run e2e:x402:testnet` runs facilitator `/supported` an
 npm run e2e:x402:testnet
 ```
 
-`npm run demo:testnet` is not a live HCS demo yet. It prints the alpha.2 target and exits. Real HCS emission and HashScan topic URLs land in [`docs/ROADMAP.md`](docs/ROADMAP.md) `v0.2.0-alpha.2`.
+### Live loop on testnet
+
+`npm run demo:testnet` submits real transactions: it writes the audit trail to an HCS topic, settles 1000 tinybar over x402, and verifies the receipts through the mirror node. It needs a funded testnet operator, a separate provider account in `HEDRON_X402_PAY_TO`, and `RUN_HEDERA_INTEGRATION=true`. There is no mock fallback: without credentials it exits non-zero. Output goes to `evidence/testnet/<run>/`. See [`docs/QUICKSTART.md`](docs/QUICKSTART.md).
+
+```bash
+npm run demo:testnet
+npm run verify:receipt -- evidence/testnet/<run>/receipt-allow.json --submit-key <topic submit key>
+```
 
 ## Repository layout
 
@@ -126,14 +136,15 @@ npm run e2e:x402:testnet
 ├── deployments/testnet/       # Public testnet contract ids only
 ├── demo/
 │   ├── local.ts               # canonical mocked end-to-end flow
-│   └── testnet.ts             # placeholder until alpha.2 (real HCS)
+│   └── testnet.ts             # live loop: HCS topic + x402 + mirror verification
 ├── docs/
 │   ├── INDEX.md · ARCHITECTURE.md · ROUTER_BROKER.md
 │   ├── HCS_RECEIPTS.md · POLICY_ENGINE.md · SECURITY_MODEL.md
 │   ├── QUICKSTART.md · ROADMAP.md
 │   ├── DAYDREAMS_ADAPTER.md · X402_ADAPTER.md · HEDERA_AGENT_KIT_PLUGIN.md
 │   └── DEPENDENCY_HARDENING.md
-├── tests/unit/                # vitest, mock-only
+├── scripts/                   # x402 probe, verify-receipt, integration runner
+├── tests/unit/                # vitest; network stubbed at the HTTP boundary
 └── src/
     ├── router/                # discovery, capability index, quote dispatch
     ├── broker/                # intent → quote → policy → settle → execute → receipt
@@ -165,8 +176,8 @@ Hedron is built so other agent runtimes plug in without forking:
 | Daydreams runtime | interface defined, skeleton | [`docs/DAYDREAMS_ADAPTER.md`](docs/DAYDREAMS_ADAPTER.md) |
 | Hedera Agent Kit v4 plugin | six `BaseTool`s + policy bridge; offline example | [`docs/HEDERA_AGENT_KIT_PLUGIN.md`](docs/HEDERA_AGENT_KIT_PLUGIN.md) |
 | MCP server | planned (v0.3) | — |
-| x402 (Hedera exact, HBAR) | adapter proven on testnet facilitator; not yet through Broker + HCS | [`docs/X402_ADAPTER.md`](docs/X402_ADAPTER.md) |
-| Hedera HBAR / HTS native | type surface; mock settles until alpha.2 | [`docs/ROUTER_BROKER.md`](docs/ROUTER_BROKER.md) |
+| x402 (Hedera exact, HBAR) | settles through Broker + HCS on testnet (one recorded run, see Status); HTS not run live | [`docs/X402_ADAPTER.md`](docs/X402_ADAPTER.md) |
+| Hedera HBAR / HTS native | type surface only | [`docs/ROUTER_BROKER.md`](docs/ROUTER_BROKER.md) |
 
 ## Roadmap
 

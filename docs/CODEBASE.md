@@ -16,8 +16,10 @@ Hedron/
 │   │   └── x402/            # x402 Hedera exact scheme (wire/mapping/
 │   │                        #   facilitator/adapter/client) — implemented
 │   ├── quotes/              # Quote signing + verification trust boundary
-│   ├── receipts/            # VerifiableReceipt build/verify
-│   ├── hcs/                 # Topic emit + query helpers
+│   ├── receipts/            # verifyReceipt (index.ts), verifyReceiptOnMirror (mirror.ts)
+│   ├── hcs/                 # index.ts: HcsEmitter, Mock + TopicHcsEmitter
+│   │                        # mirror.ts: MirrorHcsReader (REST, no keys)
+│   │                        # hiero.ts: SDK submitter + topic creation
 │   ├── registry/            # AgentCard / capability index
 │   ├── adapters/
 │   │   ├── hedera-agent-kit/
@@ -28,7 +30,8 @@ Hedron/
 │   ├── types/               # Shared types
 │   └── utils/               # ids, canonical hashing, env
 ├── tests/unit/              # Vitest — mirror src/ structure
-├── demo/                    # local.ts, testnet.ts
+├── demo/                    # local.ts (mocks), testnet.ts (live HCS + x402)
+├── scripts/                 # e2e-x402-testnet, verify-receipt, test-integration
 ├── deployments/testnet/     # deployment.json
 └── docs/                    # ARCHITECTURE, ROUTER_BROKER, HCS_RECEIPTS, …
 ```
@@ -53,6 +56,9 @@ IntentRequest
 | Policy | `tests/unit/policy.test.ts` |
 | Registry | `tests/unit/registry.test.ts` |
 | Settlement mocks | `tests/unit/settlement-mock.test.ts` |
+| HCS topic emitter + mirror reader | `tests/unit/hcs-topic.test.ts` |
+| Broker over x402 + topic, idempotency, mirror verification | `tests/unit/broker-x402-flow.test.ts` |
+| Fake topic + mirror REST stub | `tests/unit/helpers/fake-mirror.ts` |
 | HAK adapter | `tests/unit/adapters/hedera-agent-kit.test.ts` |
 | Daydreams | `tests/unit/adapters/daydreams.test.ts` |
 | Config / canonical | `tests/unit/config.test.ts`, `canonical.test.ts` |

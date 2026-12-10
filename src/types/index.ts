@@ -345,6 +345,16 @@ export interface VerifiableReceipt extends Receipt {
    */
   quoteVerificationHash: string
   settlementHash: string
+  /**
+   * The rail's reference for the settlement. On Hedera rails this is the
+   * transaction id (`0.0.x@seconds.nanos`). Absent when nothing was settled.
+   */
+  settlementId?: string
+  /**
+   * Account that paid. Present on receipts issued after the settlement
+   * binding fix. Older receipts omit it; a verifier then cannot check the payer.
+   */
+  payerAccount?: string
   rail: PaymentRail
   asset:
     | { kind: 'hbar' }

@@ -31,7 +31,8 @@
  *   HEDERA_OPERATOR_ID           e.g. 0.0.12345   (enables Tier B)
  *   HEDERA_OPERATOR_KEY          DER/hex private key
  *   HEDERA_KEY_TYPE              ecdsa | ed25519  (default ecdsa)
- *   HEDRON_E2E_PAY_TO            recipient; defaults to the operator (self-pay)
+ *   HEDRON_E2E_PAY_TO            recipient; falls back to HEDRON_X402_PAY_TO. Must differ
+ *                                from the operator: a self-payment nets to zero and is rejected.
  *   HEDERA_MIRROR_NODE_URL       default https://testnet.mirrornode.hedera.com
  */
 
@@ -41,6 +42,10 @@ import { X402HederaPayer } from '../src/settlement/x402/client'
 import { HBAR_ASSET_ID, HEDERA_TESTNET_CAIP2 } from '../src/settlement/x402/mapping'
 import { decodePaymentHeader } from '../src/settlement/x402/wire'
 import type { QuoteResponse } from '../src/types'
+import { loadEnvIfNeeded } from '../src/utils/env'
+
+// Without this a configured `.env` is ignored and Tier B silently skips.
+loadEnvIfNeeded()
 
 const FACILITATOR_URL =
   process.env['HEDRON_X402_FACILITATOR_URL'] ?? 'https://api.testnet.blocky402.com'
@@ -181,7 +186,8 @@ async function tierA(): Promise<{ feePayer?: string; facilitator: X402Facilitato
 
 async function tierB(facilitator: X402FacilitatorClient, feePayer: string): Promise<void> {
   console.log('\n── Tier B — real on-chain settlement (credentials present) ──')
-  const payTo = process.env['HEDRON_E2E_PAY_TO'] ?? OPERATOR_ID!
+  const payTo =
+    process.env['HEDRON_E2E_PAY_TO'] ?? process.env['HEDRON_X402_PAY_TO'] ?? OPERATOR_ID!
   const adapter = new X402HederaAdapter({ facilitator, payTo, network: 'testnet' })
   const quote = buildQuote(payTo)
   const requirement = await adapter.createPaymentRequirement({
