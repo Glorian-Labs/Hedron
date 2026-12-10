@@ -97,7 +97,9 @@ function printChecks(label: string, v: MirrorVerificationResult): void {
   for (const [name, c] of Object.entries(v.receipt.checks)) {
     console.log(`    ${c.ok ? '✔' : '✗'} ${name}${c.detail ? ` — ${c.detail}` : ''}`)
   }
-  console.log(`    ${v.topic.ok ? '✔' : '✗'} topic submit key${v.topic.detail ? ` — ${v.topic.detail}` : ''}`)
+  console.log(
+    `    ${v.topic.ok ? '✔' : '✗'} topic submit key${v.topic.detail ? ` — ${v.topic.detail}` : ''}`,
+  )
   console.log(
     `    ${v.settlement.ok ? '✔' : '✗'} settlement${v.settlement.detail ? ` — ${v.settlement.detail}` : ''}`,
   )
@@ -163,7 +165,9 @@ async function main(): Promise<number> {
     let paymentsSigned = 0
     const signPayment = async (ctx: SignPaymentContext): Promise<string> => {
       paymentsSigned += 1
-      const built = await payer.buildPaymentHeader(await adapter.toWireRequirements(ctx.requirement))
+      const built = await payer.buildPaymentHeader(
+        await adapter.toWireRequirements(ctx.requirement),
+      )
       return built.header
     }
 
@@ -242,10 +246,13 @@ async function main(): Promise<number> {
     console.log('1) deny — quote over the policy cap')
     const denied = quoteFor('wallet.risk-report')
     const denyOut = await broker.runFlow({ ...denied, signPayment, execute: fixtureWalletRisk })
-    const denyOk =
-      denyOut.receipt.status === 'failed' && paymentsSigned === 0 && settleCalls === 0
-    console.log(`  ${denyOk ? '✔' : '✗'} receipt ${denyOut.receipt.status}: ${denyOut.receipt.failureReason}`)
-    console.log(`  ${denyOk ? '✔' : '✗'} payments signed ${paymentsSigned}, /settle calls ${settleCalls}`)
+    const denyOk = denyOut.receipt.status === 'failed' && paymentsSigned === 0 && settleCalls === 0
+    console.log(
+      `  ${denyOk ? '✔' : '✗'} receipt ${denyOut.receipt.status}: ${denyOut.receipt.failureReason}`,
+    )
+    console.log(
+      `  ${denyOk ? '✔' : '✗'} payments signed ${paymentsSigned}, /settle calls ${settleCalls}`,
+    )
 
     // --- scenario 2: allow ---------------------------------------------------
     console.log('\n2) allow — policy pass, x402 settlement, provider result')
@@ -260,7 +267,9 @@ async function main(): Promise<number> {
       allowOut.receipt.status === 'completed' &&
       allowOut.receipt.resultHash === canonicalHash({ result: providerResult }) &&
       settleCalls === 1
-    console.log(`  ${allowOk ? '✔' : '✗'} receipt ${allowOut.receipt.status}, payment ${allowOut.receipt.settlementId}`)
+    console.log(
+      `  ${allowOk ? '✔' : '✗'} receipt ${allowOut.receipt.status}, payment ${allowOut.receipt.settlementId}`,
+    )
 
     // --- scenario 3: replay --------------------------------------------------
     console.log('\n3) replay — same intent and quote again')
@@ -283,7 +292,10 @@ async function main(): Promise<number> {
     printChecks('allow receipt', allowCheck)
 
     // --- evidence ------------------------------------------------------------
-    const runId = `run_${new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z')}`
+    const runId = `run_${new Date()
+      .toISOString()
+      .replace(/[-:]/g, '')
+      .replace(/\.\d+Z$/, 'Z')}`
     const dir = join(process.env['HEDRON_EVIDENCE_DIR'] ?? 'evidence', 'testnet', runId)
     // Read before writing: this run's own evidence files would mark the tree dirty.
     const commit = gitCommit()

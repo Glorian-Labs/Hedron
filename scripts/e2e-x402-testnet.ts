@@ -42,6 +42,10 @@ import { X402HederaPayer } from '../src/settlement/x402/client'
 import { HBAR_ASSET_ID, HEDERA_TESTNET_CAIP2 } from '../src/settlement/x402/mapping'
 import { decodePaymentHeader } from '../src/settlement/x402/wire'
 import type { QuoteResponse } from '../src/types'
+import { loadEnvIfNeeded } from '../src/utils/env'
+
+// Without this a configured `.env` is ignored and Tier B silently skips.
+loadEnvIfNeeded()
 
 const FACILITATOR_URL =
   process.env['HEDRON_X402_FACILITATOR_URL'] ?? 'https://api.testnet.blocky402.com'
