@@ -4,7 +4,17 @@ All notable changes to Hedron are documented here. Format follows [Keep a Change
 
 ## [Unreleased]
 
+### Added
+- Real HCS audit path: `TopicHcsEmitter`, `hedron/hcs/hiero` (topic creation with a submit key, message submit on `@hiero-ledger/sdk`), and `MirrorHcsReader` (mirror REST, chunk reassembly, index-lag wait).
+- `verifyReceiptOnMirror` and `npm run verify:receipt`: credential-free verification of a receipt's event chain, topic submit key, and settlement transaction.
+- `Broker.runFlow`: `signPayment` for payer-signed payloads, payload validation before settlement, idempotency on `(correlationId, quoteId)`, optional `mirrorNodeUrl` for receipt mirror hints.
+- `demo:testnet` runs deny / allow / replay on Hedera testnet over HCS + x402 and writes a run manifest. `test:integration` runs live checks when `RUN_HEDERA_INTEGRATION=true` and otherwise reports `SKIPPED`.
+- `X402HederaAdapter` rejects a repeated `idempotencyKey` before the wire.
+
 ### Changed
+- **Breaking:** `RECEIPT_ISSUED` now carries `receiptHash`, and `verifyReceipt` requires it. Receipts issued before this change no longer verify.
+- **Breaking:** `VerifiableReceipt` gains `settlementId`; a flow without payment has `settlementHash: 'no-settlement'` (was `'mock-no-settlement'`) and now passes verification.
+- `verifyReceipt` takes any `{ readSequenceRange }` reader, requires the flow's chain to start inside the receipt range, and requires `RECEIPT_ISSUED` to be the flow's last event.
 - Public status copy now matches shipped surface: mocked local loop, HAK v4 plugin offline, x402 exact HBAR rail proven; `demo:testnet` documented as a placeholder until alpha.2.
 
 ### Added

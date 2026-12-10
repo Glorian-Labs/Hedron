@@ -124,7 +124,9 @@ Also worth knowing: `settlement.settlementHash` and `receipt.record` are **delib
 
 ## Known gaps
 
-- The adapter has no mirror-node read-back of its own, so `receipt.verification.mirrorHints` stays empty and confirmation depends on the facilitator's response. The probe polls the mirror node directly and proves the data is there; the adapter should do so itself. This is what blocks the Audit-Trail-v1 "explorer-verifiable" bullet.
+- The adapter itself still trusts the facilitator's `/settle` response. The independent check lives one layer up: `verifyReceiptOnMirror` reads the settlement transaction from the mirror node and requires `SUCCESS` plus an exact credit to the recipient, and the Broker puts the transaction's mirror URL in `receipt.verification.mirrorHints`. The Broker does not block receipt issuance on that mirror read.
+- The transaction id of the confirmed run shown above was not recorded, so that run cannot be looked up. `demo:testnet` writes transaction ids to its run manifest; no manifest is committed yet.
+- Replay and idempotency guards (`paymentId`, `idempotencyKey`) are in memory and per adapter instance.
 - HBAR is proven on-chain; **HTS settlement is not.** The code path exists and is unit-tested, but no live HTS run has happened (needs an associated token). Nothing suggests it is broken — it is simply unproven.
 - Refund/dispute hooks are not implemented on this rail.
 - No mainnet path. Testnet-only per the repo charter.

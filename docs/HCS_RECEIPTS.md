@@ -12,14 +12,17 @@ Every flow emits the following ordered events. Some are conditional (approval, f
 | 2 | `AGENTS_DISCOVERED` | `candidates: AgentId[]` | after router discovery |
 | 3 | `QUOTE_REQUESTED` | `quoteRequestId`, `targetAgentId` | per candidate |
 | 4 | `QUOTE_RECEIVED` | `quote` | per candidate that replied |
+| 4b | `QUOTE_VERIFIED` | `ok`, `checks`, `quoteVerificationHash` | after the quote gate; emitted on failure too |
 | 5 | `POLICY_EVALUATED` | `policyDecisionHash`, `decision`, `reason` | after policy evaluation |
 | 6a | `APPROVAL_REQUIRED` | `approverScope` | when policy demands HITL |
 | 6b | `APPROVAL_GRANTED` | `approvalId`, `approverId` | when a human approves |
 | 7 | `PAYMENT_REQUIRED` | `paymentRequirement` | broker dispatches to rail |
-| 8 | `PAYMENT_VERIFIED` | `paymentId`, `settlementHash`, `rail` | rail confirms + broker verifies |
+| 8 | `PAYMENT_VERIFIED` | `settlementId`, `settlementHash`, `rail` | rail confirms settlement |
 | 9 | `EXECUTION_STARTED` | `executionId` | provider agent dispatched |
 | 10 | `EXECUTION_COMPLETED` \| `EXECUTION_FAILED` | `resultHash` or `failureReason` | provider finished |
-| 11 | `RECEIPT_ISSUED` | `receipt: VerifiableReceipt` | end of flow |
+| 11 | `RECEIPT_ISSUED` | `receiptId`, `receiptHash`, anchor hashes | end of flow |
+
+A flow that ends before payment (policy deny, or a payment payload rejected before settlement) skips 7–9 as applicable and ends with `EXECUTION_FAILED` then `RECEIPT_ISSUED`. A denied flow still gets a receipt, and that receipt verifies.
 
 ## Event envelope
 
@@ -38,7 +41,7 @@ interface HcsAuditEvent<T = unknown> {
   timestamp: string        // ISO-8601 UTC
   prevEventHash?: string   // sha256 of canonical-encoded previous event
   payload: T
-  signature: string        // signature over canonical encoding of the envelope minus signature
+  signature: string        // digest of operator id + envelope; see "Authorship" below
 }
 ```
 
@@ -46,9 +49,13 @@ interface HcsAuditEvent<T = unknown> {
 
 - Canonical encoding: JSON with sorted keys, UTF-8, no insignificant whitespace.
 - `prevEventHash`: sha256 hex of the canonical encoding of the previous event in the same flow (omit on event #1).
-- `signature`: detached signature over the canonical encoding with the signature field stripped.
+- `signature`: `sha256(canonical({ operatorId, event }))`. It is a digest, not a key signature.
 
 This gives a per-flow hash chain even when HCS sequence numbers are not adjacent (events from multiple flows interleave on a shared topic).
+
+**Authorship.** Event authorship comes from Hedera, not from the envelope. The audit topic is created with a submit key (`createAuditTopic` uses the operator's key and sets no admin key), so the network rejects any message not signed by that key, and the topic cannot be re-keyed or deleted. A verifier reads the submit key and each message's payer account from the mirror node. A topic without a submit key fails verification.
+
+**Message size.** An HCS message carries at most 1024 bytes. Larger events are split into chunks by the SDK and take several consecutive sequence numbers; `MirrorHcsReader` reassembles them. A receipt's sequence range therefore counts topic messages, not events.
 
 ## Forbidden payload content
 
@@ -76,11 +83,13 @@ interface VerifiableReceipt {
   paymentId: string
   executionId: string
   hcsTopicId: string                   // e.g. 0.0.xxxxx
-  hcsSequenceStart: number             // sequence number of INTENT_CREATED
-  hcsSequenceEnd: number               // sequence number of RECEIPT_ISSUED (this event)
+  hcsSequenceStart: number             // first topic message of INTENT_CREATED
+  hcsSequenceEnd: number               // last topic message of RECEIPT_ISSUED
   resultHash: string                   // sha256 hex of canonical execution result
   policyDecisionHash: string           // sha256 hex of canonical policy decision
-  settlementHash: string               // sha256 hex of canonical settlement record
+  quoteVerificationHash: string        // sha256 hex of the QUOTE_VERIFIED outcome
+  settlementHash: string               // sha256 hex of the settlement record, or 'no-settlement'
+  settlementId?: string                // rail reference; on Hedera rails the transaction id
   rail: PaymentRail
   asset: { kind: 'hbar' } | { kind: 'hts', tokenId: string } | { kind: 'evm-erc20', chainId: number, contract: string }
   amount: string                       // smallest unit, base10 string
@@ -90,41 +99,47 @@ interface VerifiableReceipt {
   issuedAt: string                     // ISO-8601 UTC
   verification: {
     method: 'hcs-mirror'
-    mirrorHints: string[]              // optional public mirror node URLs
+    mirrorHints: string[]              // mirror URLs for the topic and the settlement transaction
     chainAlgorithm: 'sha-256-prevhash'
   }
-  signature: string                    // operator signature over canonical receipt
+  signature: string                    // sha256 hex of the canonical receipt without this field
 }
 ```
 
+`signature` is a content digest. It catches corruption, not forgery: anyone can recompute it. What makes a receipt tamper-evident is `receiptHash` in the `RECEIPT_ISSUED` event — `sha256` over every receipt field except `signature` and `hcsSequenceEnd` — sitting on a topic only the operator can write to. Change any field of an issued receipt and it no longer matches the topic.
+
+`mirrorHints` are a convenience. A verifier chooses which mirror node to trust and must not take that from the receipt.
+
 ## Verification path
 
-`src/receipts/verifier.ts` implements:
+`verifyReceipt(receipt, reader)` in `src/receipts/index.ts` reads the events in the receipt's sequence range and runs seven checks:
 
-```ts
-verifyReceipt(receipt: VerifiableReceipt, opts?: { mirrorUrl?: string }): Promise<VerificationResult>
+1. **schema** — receipt has the v1 shape.
+2. **signature** — the content digest matches.
+3. **chainIntegrity** — the range was read completely, the flow's first event has no `prevEventHash`, and every later event links to the one before it. A range that skips or drops an event of the flow fails here.
+4. **anchoring** — the flow's last event is `RECEIPT_ISSUED`, with this `receiptId` and a `receiptHash` equal to the hash of this receipt.
+5. **quoteVerified** — `QUOTE_VERIFIED` succeeded, sits between `QUOTE_RECEIVED` and `POLICY_EVALUATED`, and its hash matches the receipt.
+6. **policyConsistent** — `policyDecisionHash`, `settlementHash` and `settlementId` match `POLICY_EVALUATED` and `PAYMENT_VERIFIED`. A receipt with `settlementHash: 'no-settlement'` must have no `PAYMENT_VERIFIED` event.
+7. **status** — receipt status matches the terminal `EXECUTION_*` event.
+
+`reader` is anything with `readSequenceRange`. In mock mode it is the in-memory emitter. On a network it is `MirrorHcsReader`, which uses the public mirror REST API and needs no account or key. It rejects a range the mirror has not fully indexed, a range that cuts a chunked event, and any message that is not a Hedron event.
+
+`verifyReceiptOnMirror(receipt, { mirrorNodeUrl })` in `src/receipts/mirror.ts` runs those seven checks from mirror reads and adds two that only the network can answer:
+
+- **topic** — the topic exists, is not deleted, and has a submit key (optionally a specific expected key).
+- **settlement** — the transaction named by `settlementId` has result `SUCCESS` and credits `recipient` exactly `amount` of the receipt's asset. A flow with no settlement passes trivially.
+
+From a shell, with nothing but the receipt file:
+
+```bash
+npm run verify:receipt -- receipt.json --network testnet
 ```
 
-It performs, in order:
-
-1. **Schema check** — receipt parses against the v1 schema.
-2. **Signature check** — operator signature is valid for the published Hedron operator key.
-3. **HCS mirror read** — fetch events `hcsSequenceStart..hcsSequenceEnd` on `hcsTopicId`.
-4. **Chain integrity** — recompute `prevEventHash` chain across events; mismatches fail.
-5. **Receipt anchoring** — the `RECEIPT_ISSUED` event at `hcsSequenceEnd` must contain a receipt with matching `receiptId` and matching content hashes.
-6. **Policy + settlement consistency** — `policyDecisionHash` and `settlementHash` in the receipt match what is anchored in events #5 and #8.
-7. **Final status** — `status` in the receipt matches the terminal `EXECUTION_*` event.
-
-`VerificationResult` returns each check with `{ ok, detail }` so reviewers can inspect partial failures (e.g. signature ok, mirror unreachable).
+What this does not prove: the settlement transaction itself carries no reference to the flow. The link between payment and flow is the operator's `PAYMENT_VERIFIED` event. An operator could cite one transaction in two receipts; a verifier holding both would see it, a verifier holding one would not.
 
 ## Topics
 
-By default Hedron uses two topics:
-
-- `HEDRON_HCS_AUDIT_TOPIC_ID` — every event in the table above.
-- `HEDRON_HCS_RECEIPT_TOPIC_ID` — `RECEIPT_ISSUED` events also mirrored here for a smaller "receipt-only" index.
-
-Operators can run both on a single topic — the verifier accepts both topologies. Audit and receipt separation is purely an indexing optimization.
+The Broker writes every event of a flow to one topic, `HEDRON_HCS_AUDIT_TOPIC_ID`. `demo:testnet` creates a topic when the variable is unset and prints its id so it can be pinned. `HEDRON_HCS_RECEIPT_TOPIC_ID` and `HEDRON_HCS_POLICY_TOPIC_ID` are reserved config keys; nothing writes to them yet.
 
 ## Versioning
 

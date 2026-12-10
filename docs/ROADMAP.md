@@ -63,6 +63,21 @@ DoD: tag `v0.2.0-alpha.1`. Code is on `main`; the git tag is still pending.
 
 Replace the mock HCS emitter and the first real settlement adapter with testnet implementations. This is the first milestone that touches the network.
 
+Landed in code, unit-tested, live run pending:
+
+- `TopicHcsEmitter` + `src/hcs/hiero.ts` write events to a submit-key-restricted topic; `MirrorHcsReader` reads them back with chunk reassembly and index-lag handling.
+- `Broker.runFlow` settles over x402 with a payer-supplied signature, validates before settling, is idempotent on `(correlationId, quoteId)`, and anchors a `receiptHash` in `RECEIPT_ISSUED`.
+- `verifyReceiptOnMirror` and `npm run verify:receipt` verify a receipt, its topic, and its settlement transaction with no credentials.
+- `npm run demo:testnet` runs deny / allow / replay and writes a run manifest. `test:integration` runs real checks or reports `SKIPPED`.
+
+Still open for this milestone:
+
+- A recorded live run: `evidence/testnet/<run>/manifest.json` committed, with transaction and topic ids.
+- Direct HBAR settlement adapter (below). The live loop currently settles through x402 only.
+- `demo:testnet` driven by a HAK v4 agent rather than called directly.
+
+Original scope:
+
 - **Real HCS emission**: drop-in `HieroHcsEmitter` publishes commerce-loop events to a configured audit topic. The audit topic is provisioned at first boot when missing and pinned afterwards.
 - **HBAR settlement adapter** (`src/settlement/hedera/`): partially signed `TransferTransaction` builder + verifier helper. Operator key never leaves the broker process. Per-quote cap and per-window spend cap enforced via the policy engine.
 - **Mirror-node verification**: the receipt verifier reads the configured Hedera public mirror node (overridable via `HEDERA_MIRROR_NODE_URL`) and confirms each commerce-loop event is on-chain before the receipt is issued.
