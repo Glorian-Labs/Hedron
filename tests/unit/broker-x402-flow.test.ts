@@ -66,7 +66,7 @@ function world(opts: { rules?: RuleSet; settleOk?: boolean; verifyOk?: boolean }
   const topic = new FakeTopic('0.0.5005', PAYER)
   topic.transactions.set(TX_MIRROR_ID, {
     result: 'SUCCESS',
-    consensus_timestamp: '1700000005.000000001',
+    consensus_timestamp: `${Math.floor(Date.now() / 1000)}.000000001`,
     transfers: [
       { account: PAYER, amount: -1000 },
       { account: PAY_TO, amount: 1000 },
@@ -104,6 +104,7 @@ function world(opts: { rules?: RuleSet; settleOk?: boolean; verifyOk?: boolean }
   const quote = router.mockQuoteFromCapability(
     router.buildQuoteRequest(intent, router.discover(intent)[0]!),
     card,
+    { recipient: PAY_TO },
   )
   const f = facilitator(opts)
   const adapter = new X402HederaAdapter({ facilitator: f.client, payTo: PAY_TO, network: 'testnet' })
@@ -134,7 +135,12 @@ function world(opts: { rules?: RuleSet; settleOk?: boolean; verifyOk?: boolean }
   }
   const run = () => broker.runFlow({ intent, quote, signPayment, execute: async () => ({ score: 27 }) })
   const onMirror = (receipt: VerifiableReceipt) =>
-    verifyReceiptOnMirror(receipt, { mirrorNodeUrl: MIRROR_URL, fetchImpl: topic.fetch, indexWaitMs: 20 })
+    verifyReceiptOnMirror(receipt, {
+      mirrorNodeUrl: MIRROR_URL,
+      fetchImpl: topic.fetch,
+      indexWaitMs: 20,
+      expectedSubmitKey: '02ab',
+    })
   return { topic, reader, broker, intent, quote, run, onMirror, settles: f.settles, signed: () => signed }
 }
 

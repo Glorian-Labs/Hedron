@@ -78,7 +78,7 @@ Each HCS message waits for its network receipt, so expect the run to take a minu
 Anyone can then check a receipt without credentials:
 
 ```bash
-npm run verify:receipt -- evidence/testnet/<run>/receipt-allow.json
+npm run verify:receipt -- evidence/testnet/<run>/receipt-allow.json --submit-key <topic submit key>
 ```
 
 `RUN_HEDERA_INTEGRATION=true npm run test:integration` runs the x402 probe and this demo together. Without the flag it prints `SKIPPED` and runs nothing.

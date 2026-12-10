@@ -105,11 +105,16 @@ export async function verifyReceipt(
     }
     return { ok: false, receiptId: receipt.receiptId, checks }
   }
-  // One event can span several topic messages, never the reverse.
-  const rangeSize = receipt.hcsSequenceEnd - receipt.hcsSequenceStart + 1
+  // One event can span several topic messages, never the reverse. Every
+  // event in the declared range must belong to this flow: a widened range
+  // that swallows another flow fails here. `hcsSequenceEnd` is outside the
+  // anchor hash, so the range itself is not trusted.
   const flowEvents = events.filter((e) => e.flowId === receipt.flowId)
-  if (flowEvents.length === 0 || events.length > rangeSize) {
-    checks.chainIntegrity = { ok: false, detail: 'event count mismatch' }
+  if (flowEvents.length === 0 || flowEvents.length !== events.length) {
+    checks.chainIntegrity = {
+      ok: false,
+      detail: 'event count mismatch: the range contains events from another flow',
+    }
     return { ok: false, receiptId: receipt.receiptId, checks }
   }
 

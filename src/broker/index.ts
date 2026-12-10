@@ -10,6 +10,7 @@ import {
   ApprovalRequiredError,
   PolicyDeniedError,
   QuoteExpiredError,
+  QuoteMismatchError,
   QuoteSignatureError,
 } from '../errors'
 import { policy, evaluate as evaluatePolicy } from '../policy'
@@ -101,40 +102,65 @@ export interface RunFlowOutput {
 
 type ReceiptBody = Omit<VerifiableReceipt, 'hcsSequenceEnd' | 'signature'>
 
-export class Broker {
-  /** In-flight and finished flows by idempotency key, kept until the quote expires. */
-  private readonly flows = new Map<string, { expiresAtMs: number; out: Promise<RunFlowOutput> }>()
+/**
+ * Finished and in-flight flows, shared by every Broker in this process.
+ * Keyed on the signed quote, not on the caller's intent. Memory only: a
+ * restart forgets it. A durable store is a later milestone.
+ */
+const flows = new Map<string, { expiresAtMs: number; out: Promise<RunFlowOutput> }>()
 
+/** Fields of a payment requirement that move value. Metadata may differ. */
+function requirementDivergence(quote: QuoteResponse, requirement: PaymentRequirement): string | undefined {
+  const agreed = quote.paymentRequirement
+  const fields: string[] = []
+  if (requirement.rail !== agreed.rail) fields.push('rail')
+  if (requirement.amount !== agreed.amount) fields.push('amount')
+  if (requirement.recipient !== agreed.recipient) fields.push('recipient')
+  if (requirement.actionHash !== agreed.actionHash) fields.push('actionHash')
+  if (requirement.correlationId !== agreed.correlationId) fields.push('correlationId')
+  if (requirement.quoteHash !== agreed.quoteHash) fields.push('quoteHash')
+  if (canonicalHash(requirement.asset) !== canonicalHash(agreed.asset)) fields.push('asset')
+  return fields.length > 0 ? fields.join(', ') : undefined
+}
+
+export class Broker {
   constructor(private readonly deps: BrokerDeps) {}
 
   /**
-   * Run one commerce flow. Idempotent on `(correlationId, quoteId)`: a repeat
-   * call returns the first call's outcome and never pays twice. Memory is
-   * per-process and lasts until the quote expires, after which a repeat fails
-   * the quote-expiry check instead.
+   * Run one commerce flow. Idempotent on the signed quote (`quoteId` +
+   * `paymentRequirement.quoteHash`): a repeat returns the first outcome and
+   * never pays twice. The caller's `correlationId` is not part of the key,
+   * and it must equal the correlation id the quote was signed with.
+   * Memory is per process and lasts until the quote expires.
    */
   async runFlow(input: RunFlowInput): Promise<RunFlowOutput> {
+    if (input.intent.correlationId !== input.quote.correlationId) {
+      throw new QuoteMismatchError(
+        'correlationId',
+        input.intent.correlationId,
+      )
+    }
     const nowMs = (input.now ?? (() => new Date()))().getTime()
-    for (const [key, flow] of this.flows) {
-      if (flow.expiresAtMs <= nowMs) this.flows.delete(key)
+    for (const [key, flow] of flows) {
+      if (flow.expiresAtMs <= nowMs) flows.delete(key)
     }
     const idempotencyKey = canonicalHash({
-      correlationId: input.intent.correlationId,
       quoteId: input.quote.quoteId,
+      quoteHash: input.quote.paymentRequirement.quoteHash,
     })
-    const existing = this.flows.get(idempotencyKey)
+    const existing = flows.get(idempotencyKey)
     if (existing) return existing.out
 
     const state = { paymentAttempted: false }
     const out = this.runFlowOnce(input, idempotencyKey, state)
     const expiresAtMs = Date.parse(input.quote.expiresAt)
-    if (expiresAtMs > nowMs) this.flows.set(idempotencyKey, { expiresAtMs, out })
+    if (expiresAtMs > nowMs) flows.set(idempotencyKey, { expiresAtMs, out })
     try {
       return await out
     } catch (err) {
       // Safe to retry only if nothing was sent to the rail. Once settlement
       // was attempted the failure stays cached, so a retry cannot double-pay.
-      if (!state.paymentAttempted) this.flows.delete(idempotencyKey)
+      if (!state.paymentAttempted) flows.delete(idempotencyKey)
       throw err
     }
   }
@@ -329,6 +355,22 @@ export class Broker {
       }),
     )
 
+    // The verified quote is the authority. The adapter may add rail metadata
+    // and nothing that changes what is paid, to whom, or for which quote.
+    const divergence = requirementDivergence(quote, requirement)
+    if (divergence !== undefined) {
+      return this.terminateFailure(
+        flowId,
+        intent,
+        quote,
+        correlationId,
+        seqStart,
+        policyDecisionHash,
+        quoteVerificationAnchor,
+        `payment requirement diverges from the verified quote: ${divergence}`,
+      )
+    }
+
     // The payer signs; the Broker only carries the payload to the rail.
     const paymentId = newPaymentId()
     const payload = {
@@ -439,6 +481,7 @@ export class Broker {
       quoteVerificationHash: quoteVerificationAnchor,
       settlementHash: settlement.settlementHash,
       settlementId: settlement.settlementId,
+      payerAccount: operatorId,
       rail: quote.pricing.rail,
       asset: requirement.asset,
       amount: requirement.amount,

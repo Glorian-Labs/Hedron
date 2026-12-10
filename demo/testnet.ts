@@ -60,7 +60,7 @@ const LIMITATIONS = [
   'The provider is an in-process fixture that returns canned wallet-risk data.',
   'Quote signatures use the deterministic scheme hedron-mock-quote-sig-v1, not a provider key.',
   'Replay protection is in process memory; it does not survive a Broker restart.',
-  'The settlement transaction carries no on-ledger reference to the flow; the link is the operator-written PAYMENT_VERIFIED event on the submit-key-restricted topic.',
+  'The settlement transaction still carries no memo naming the flow. Verification binds it by payer, amount, a single credit, consensus time, and one citing flow on a topic whose submit key was supplied out of band.',
 ]
 
 /** Fixture provider. The data is canned and labelled as such in its own output. */
@@ -125,6 +125,8 @@ async function main(): Promise<number> {
   const facilitatorUrl = cfg.adapters.x402.facilitatorUrl ?? 'https://api.testnet.blocky402.com'
 
   const client = hieroClient({ network: 'testnet', operatorId, operatorKey, keyType })
+  const submitKey = client.operatorPublicKey?.toStringRaw()
+  if (submitKey === undefined) fail('operator public key is required to pin the audit topic')
   try {
     // --- real HCS topic ------------------------------------------------------
     let topicId = cfg.hcs.auditTopicId
@@ -232,6 +234,7 @@ async function main(): Promise<number> {
       if (cap === undefined) fail(`no capability matches ${capabilityName}`)
       const quote = router.mockQuoteFromCapability(router.buildQuoteRequest(intent, cap), card, {
         ttlMs: QUOTE_TTL_MS,
+        recipient: payTo,
       })
       return { intent, quote }
     }
@@ -286,9 +289,9 @@ async function main(): Promise<number> {
 
     // --- independent verification: public mirror node only -------------------
     console.log('\n4) verify — public mirror node, no credentials')
-    const denyCheck = await verifyReceiptOnMirror(denyOut.receipt, { mirrorNodeUrl })
+    const denyCheck = await verifyReceiptOnMirror(denyOut.receipt, { mirrorNodeUrl, expectedSubmitKey: submitKey })
     printChecks('deny receipt', denyCheck)
-    const allowCheck = await verifyReceiptOnMirror(allowOut.receipt, { mirrorNodeUrl })
+    const allowCheck = await verifyReceiptOnMirror(allowOut.receipt, { mirrorNodeUrl, expectedSubmitKey: submitKey })
     printChecks('allow receipt', allowCheck)
 
     // --- evidence ------------------------------------------------------------
@@ -359,12 +362,12 @@ async function main(): Promise<number> {
           newHcsMessages: hcsSubmits - before.hcsSubmits,
         },
       },
-      verifyCommand: `npm run verify:receipt -- ${join(dir, 'receipt-allow.json')}`,
+      verifyCommand: `npm run verify:receipt -- ${join(dir, 'receipt-allow.json')} --submit-key ${submitKey}`,
       limitations: LIMITATIONS,
     })
 
     console.log(`\nevidence  ${dir}`)
-    console.log(`verify    npm run verify:receipt -- ${join(dir, 'receipt-allow.json')}`)
+    console.log(`verify    npm run verify:receipt -- ${join(dir, 'receipt-allow.json')} --submit-key ${submitKey}`)
     console.log(ok ? '\nLive loop verified on testnet ✅' : '\nLive loop FAILED ❌')
     return ok ? 0 : 1
   } finally {

@@ -115,17 +115,26 @@ export class X402HederaAdapter implements PaymentAdapter {
               )
             })()
 
+    const agreed = opts.quote.paymentRequirement
+    if (agreed.recipient !== this.opts.payTo) {
+      throw new X402MappingError(
+        'pay_to_mismatch',
+        `quote pays ${agreed.recipient}; this adapter is configured to pay ${this.opts.payTo}`,
+      )
+    }
+    if (agreed.amount !== amount || agreed.rail !== this.rail) {
+      throw new X402MappingError(
+        'requirement_mismatch',
+        `quote requirement does not match the x402 rail terms`,
+      )
+    }
     const feePayer = await this.resolveFeePayer()
     const requirement: PaymentRequirement = {
-      rail: this.rail,
+      ...agreed,
       asset,
       amount,
-      recipient: this.opts.payTo,
-      expiresAt: opts.quote.expiresAt,
-      actionHash: opts.quote.actionHash,
-      quoteHash: canonicalHash(opts.quote),
-      correlationId: opts.correlationId,
       metadata: {
+        ...agreed.metadata,
         scheme: X402_EXACT_SCHEME,
         network: this.caip2,
         feePayer,

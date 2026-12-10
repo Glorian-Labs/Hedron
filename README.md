@@ -31,7 +31,7 @@ What is proven today:
 - **x402 exact HBAR rail.** `npm run e2e:x402:testnet` settles a real `TransferTransaction` through a Hedera facilitator on testnet. That probe covers the rail alone.
 - **Mirror-node read path.** `MirrorHcsReader` and the settlement check in `verifyReceiptOnMirror` have been run against the public testnet mirror node. No credentials are involved.
 - **Full loop on testnet.** `npm run demo:testnet` ran a policy deny, an allowed paid call, and a replay through `Broker.runFlow` on a real HCS topic with x402 settlement, then verified both receipts from the public mirror node. The run is recorded in [`evidence/testnet/run_20261210T112847Z/manifest.json`](evidence/testnet/run_20261210T112847Z/manifest.json): topic `0.0.11818532`, sequence ranges 20–27 (deny) and 28–38 (allow), payment `0.0.7162784@1796902112.923462867` crediting 1000 tinybar to the provider account. It is one run, HBAR only, with a fixture provider; the manifest lists its limitations.
-- **Credential-free verification.** `npm run verify:receipt -- evidence/testnet/run_20261210T112847Z/receipt-allow.json` re-checks that receipt against the mirror node from a clean clone: event chain, anchored receipt hash, topic submit key, and the settlement transaction's result, amount and recipient.
+- **Credential-free verification.** `npm run verify:receipt -- evidence/testnet/run_20261210T112847Z/receipt-allow.json --submit-key 02b8ae00480fe5ed3323554cf55fde91f8b5e9a0f61fc7f160029b0c9b6e9e403c` re-checks that receipt against the mirror node from a clean clone. The submit key is the topic's public key, taken from the run manifest. The check covers the event chain, the anchored receipt hash, that key, and the settlement transaction's result, amount, recipient, payer, and time.
 
 Not implemented:
 
@@ -119,7 +119,7 @@ npm run e2e:x402:testnet
 
 ```bash
 npm run demo:testnet
-npm run verify:receipt -- evidence/testnet/<run>/receipt-allow.json   # no credentials needed
+npm run verify:receipt -- evidence/testnet/<run>/receipt-allow.json --submit-key <topic submit key>
 ```
 
 ## Repository layout

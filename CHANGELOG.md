@@ -7,12 +7,16 @@ All notable changes to Hedron are documented here. Format follows [Keep a Change
 ### Added
 - Real HCS audit path: `TopicHcsEmitter`, `hedron/hcs/hiero` (topic creation with a submit key, message submit on `@hiero-ledger/sdk`), and `MirrorHcsReader` (mirror REST, chunk reassembly, index-lag wait).
 - `verifyReceiptOnMirror` and `npm run verify:receipt`: credential-free verification of a receipt's event chain, topic submit key, and settlement transaction.
-- `Broker.runFlow`: `signPayment` for payer-signed payloads, payload validation before settlement, idempotency on `(correlationId, quoteId)`, optional `mirrorNodeUrl` for receipt mirror hints.
+- `Broker.runFlow`: `signPayment` for payer-signed payloads, payload validation before settlement, idempotency on the signed quote, optional `mirrorNodeUrl` for receipt mirror hints.
 - `demo:testnet` runs deny / allow / replay on Hedera testnet over HCS + x402 and writes a run manifest. `test:integration` runs live checks when `RUN_HEDERA_INTEGRATION=true` and otherwise reports `SKIPPED`.
 - `X402HederaAdapter` rejects a repeated `idempotencyKey` before the wire.
 - First recorded live testnet run of the full loop: `evidence/testnet/run_20261210T112847Z/`.
 
 ### Fixed
+- The Broker settles only the verified quote. An adapter requirement that changes the amount, asset, recipient, rail, or quote binding ends the flow before any payment.
+- Replay is keyed on the signed quote. A new caller correlation id cannot buy a second settlement, and two Broker instances in one process share that memory.
+- `verifyReceiptOnMirror` requires the topic submit key. It rejects a settlement outside the quote-to-receipt time window, a transaction cited by two flows, a recipient credit that is a sum of several transfers, and a payer that did not debit the amount when the receipt names one.
+- A receipt range that contains another flow's events no longer verifies. `hcsSequenceEnd` stays outside the anchor hash; the range is checked instead of trusted.
 - `demo:testnet` labelled every run `+dirty` in its manifest because it read `git status` after writing its own evidence files.
 - `e2e:x402:testnet` ignored `.env`, so its on-chain tier skipped even when credentials were configured.
 

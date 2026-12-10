@@ -4,8 +4,8 @@
  * Needs no operator account and no keys: it reads the receipt file, the audit
  * topic, and the settlement transaction, and nothing else.
  *
- *   npm run verify:receipt -- <receipt.json> [--network testnet|mainnet] [--mirror <url>]
- *                             [--submit-key <hex>] [--json]
+ *   npm run verify:receipt -- <receipt.json> --submit-key <hex>
+ *                             [--network testnet|mainnet] [--mirror <url>] [--json]
  *
  * Exit code 0 only when every check passes.
  */
@@ -18,7 +18,7 @@ import type { VerifiableReceipt } from '../src/types'
 function usage(message: string): never {
   console.error(message)
   console.error(
-    'usage: npm run verify:receipt -- <receipt.json> [--network testnet|mainnet] [--mirror <url>] [--submit-key <hex>] [--json]',
+    'usage: npm run verify:receipt -- <receipt.json> --submit-key <hex> [--network testnet|mainnet] [--mirror <url>] [--json]',
   )
   process.exit(2)
 }
@@ -40,6 +40,9 @@ async function main(): Promise<number> {
     else file = arg
   }
   if (file === undefined) usage('missing receipt file')
+  if (submitKey === undefined || submitKey.trim() === '') {
+    usage('--submit-key is required: a receipt does not get to choose which topic key to trust')
+  }
   const mirrorNodeUrl =
     mirror ??
     MIRROR_NODE_URLS[network as keyof typeof MIRROR_NODE_URLS] ??
@@ -48,7 +51,7 @@ async function main(): Promise<number> {
   const receipt = JSON.parse(readFileSync(file, 'utf8')) as VerifiableReceipt
   const result = await verifyReceiptOnMirror(receipt, {
     mirrorNodeUrl,
-    ...(submitKey !== undefined ? { expectedSubmitKey: submitKey } : {}),
+    expectedSubmitKey: submitKey,
   })
 
   if (json) {

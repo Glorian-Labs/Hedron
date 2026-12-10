@@ -220,6 +220,12 @@ export class MirrorHcsReader implements HcsReader {
       .filter((e) => e.correlationId === correlationId)
   }
 
+  /** Every Hedron event on the topic, in sequence order. Skips non-Hedron messages. */
+  async readAll(): Promise<HcsAuditEvent[]> {
+    const raw = await this.fetchPages(`${this.messagesUrl}?order=asc&limit=${PAGE_LIMIT}`)
+    return this.assemble(raw, false).map((m) => m.event)
+  }
+
   private async fetchRange(start: number, end: number): Promise<RawMessage[]> {
     const raw = await this.fetchPages(
       `${this.messagesUrl}?sequencenumber=gte:${start}&sequencenumber=lte:${end}&order=asc&limit=${PAGE_LIMIT}`,

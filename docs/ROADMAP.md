@@ -67,7 +67,7 @@ Landed and run live on testnet:
 
 - `TopicHcsEmitter` + `src/hcs/hiero.ts` write events to a submit-key-restricted topic; `MirrorHcsReader` reads them back with chunk reassembly and index-lag handling.
 - `Broker.runFlow` settles over x402 with a payer-supplied signature, validates before settling, is idempotent on `(correlationId, quoteId)`, and anchors a `receiptHash` in `RECEIPT_ISSUED`.
-- `verifyReceiptOnMirror` and `npm run verify:receipt` verify a receipt, its topic, and its settlement transaction with no credentials.
+- `verifyReceiptOnMirror` and `npm run verify:receipt -- --submit-key <hex>` verify a receipt, its topic, and its settlement transaction with no credentials. The submit key is required and is not secret.
 - `npm run demo:testnet` runs deny / allow / replay and writes a run manifest. `test:integration` runs real checks or reports `SKIPPED`.
 - Recorded run: [`evidence/testnet/run_20261210T112847Z/manifest.json`](../evidence/testnet/run_20261210T112847Z/manifest.json) (topic `0.0.11818532`, payment `0.0.7162784@1796902112.923462867`).
 

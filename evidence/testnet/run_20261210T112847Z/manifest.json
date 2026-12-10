@@ -146,7 +146,7 @@
       "newHcsMessages": 0
     }
   },
-  "verifyCommand": "npm run verify:receipt -- evidence/testnet/run_20261210T112847Z/receipt-allow.json",
+  "verifyCommand": "npm run verify:receipt -- evidence/testnet/run_20261210T112847Z/receipt-allow.json --submit-key 02b8ae00480fe5ed3323554cf55fde91f8b5e9a0f61fc7f160029b0c9b6e9e403c",
   "limitations": [
     "Testnet only. HBAR only: HTS settlement is implemented but not exercised by this run.",
     "The provider is an in-process fixture that returns canned wallet-risk data.",

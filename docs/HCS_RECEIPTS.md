@@ -132,7 +132,7 @@ interface VerifiableReceipt {
 From a shell, with nothing but the receipt file:
 
 ```bash
-npm run verify:receipt -- receipt.json --network testnet
+npm run verify:receipt -- receipt.json --submit-key <topic submit key> --network testnet
 ```
 
 What this does not prove: the settlement transaction itself carries no reference to the flow. The link between payment and flow is the operator's `PAYMENT_VERIFIED` event. An operator could cite one transaction in two receipts; a verifier holding both would see it, a verifier holding one would not.
