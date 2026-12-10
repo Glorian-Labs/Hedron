@@ -17,7 +17,7 @@
  * that what settled matches what was quoted and policy-approved.
  */
 
-import { QuoteMismatchError, ReplayDetectedError } from '../../errors'
+import { IdempotencyHitError, QuoteMismatchError, ReplayDetectedError } from '../../errors'
 import { canonicalHash } from '../../utils/canonical'
 import type {
   PaymentAdapter,
@@ -71,6 +71,7 @@ export class X402HederaAdapter implements PaymentAdapter {
   readonly rail: PaymentRail = 'x402'
   private readonly caip2: HederaX402Network
   private readonly seenPaymentIds = new Set<string>()
+  private readonly seenIdempotencyKeys = new Set<string>()
   private readonly settlements = new Map<string, X402SettleResponse>()
   private cachedFeePayer: string | undefined
 
@@ -243,9 +244,10 @@ export class X402HederaAdapter implements PaymentAdapter {
   /**
    * Settle via the facilitator.
    *
-   * No retries: a retried `/settle` risks a double submission. Replay is
-   * rejected locally on `paymentId`, and the facilitator enforces its own
-   * replay protection per the spec.
+   * No retries: a retried `/settle` risks a double submission. A repeated
+   * `paymentId` or `idempotencyKey` is rejected locally before anything
+   * reaches the wire, and the facilitator enforces its own replay protection
+   * per the spec.
    */
   async settlePayment(opts: {
     requirement: PaymentRequirement
@@ -254,6 +256,9 @@ export class X402HederaAdapter implements PaymentAdapter {
   }): Promise<SettlementResult> {
     if (this.seenPaymentIds.has(opts.payload.paymentId)) {
       throw new ReplayDetectedError(opts.payload.paymentId, opts.requirement.correlationId)
+    }
+    if (this.seenIdempotencyKeys.has(opts.idempotencyKey)) {
+      throw new IdempotencyHitError(opts.idempotencyKey, opts.requirement.correlationId)
     }
     if (opts.payload.quoteId.length === 0) {
       throw new QuoteMismatchError('quoteId', opts.requirement.correlationId)
@@ -264,6 +269,7 @@ export class X402HederaAdapter implements PaymentAdapter {
     const requirements = await this.toWireRequirements(opts.requirement)
 
     this.seenPaymentIds.add(opts.payload.paymentId)
+    this.seenIdempotencyKeys.add(opts.idempotencyKey)
     const settled = await this.opts.facilitator.settle({ payload: wire, requirements })
 
     if (!settled.success) {
