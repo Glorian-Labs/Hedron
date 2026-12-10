@@ -50,28 +50,40 @@ Receipt verified: receiptId=…
 
 No HCS calls are made in mock mode. The chain is computed locally with the same canonical-encoding rules as `docs/HCS_RECEIPTS.md` so the verifier path is real.
 
-## Optional Hedera testnet demo
+## Optional Hedera testnet
 
-1. Edit `.env`:
+`npm run demo:testnet` runs the loop on Hedera testnet with real transactions. It has no mock fallback and exits non-zero if anything is missing or unverified.
 
-   ```env
-   HEDERA_NETWORK=testnet
-   HEDERA_OPERATOR_ID=0.0.xxxxx
-   HEDERA_OPERATOR_KEY=<your-testnet-operator-private-key>
-   RUN_HEDERA_INTEGRATION=true
-   ```
+Set in `.env`:
 
-2. Run:
+```bash
+HEDERA_NETWORK=testnet
+HEDERA_OPERATOR_ID=0.0.xxxxx        # funded testnet account: pays and writes the audit topic
+HEDERA_OPERATOR_KEY=...             # its private key
+HEDERA_KEY_TYPE=ecdsa               # or ed25519
+HEDRON_X402_PAY_TO=0.0.yyyyy        # provider account; must differ from the operator
+RUN_HEDERA_INTEGRATION=true
+```
 
-   ```bash
-   npm run demo:testnet
-   ```
+It then:
 
-3. The first run provisions an HCS topic and writes its id back into your local `.env`. Subsequent runs reuse the topic.
+1. Creates an audit topic with the operator's key as submit key, unless `HEDRON_HCS_AUDIT_TOPIC_ID` is set.
+2. **Deny:** requests a capability priced over the policy cap. The Broker issues a failed receipt; nothing is signed or settled.
+3. **Allow:** requests `wallet.risk-score` for 1000 tinybar. The operator signs an x402 transfer, the facilitator settles it, a fixture provider returns canned data, and the Broker issues a receipt.
+4. **Replay:** runs the allowed flow again and gets the same receipt with no new payment or HCS message.
+5. Verifies both receipts through the public mirror node and writes `receipt-*.json` and `manifest.json` to `evidence/testnet/<run>/`.
 
-4. At the end, the verifier reads the topic from a public Hedera mirror and checks the receipt against on-chain events. The printed HashScan link points to the topic so you can inspect the flow visually.
+Each HCS message waits for its network receipt, so expect the run to take a minute or more. It spends a small amount of testnet HBAR on topic and message fees plus the 1000-tinybar payment.
 
-The testnet demo costs only HCS submit fees (fractions of a cent). It does not settle real value unless you explicitly enable an HBAR transfer rail.
+Anyone can then check a receipt without credentials:
+
+```bash
+npm run verify:receipt -- evidence/testnet/<run>/receipt-allow.json --submit-key <topic submit key>
+```
+
+`RUN_HEDERA_INTEGRATION=true npm run test:integration` runs the x402 probe and this demo together. Without the flag it prints `SKIPPED` and runs nothing.
+
+The live path that exists today is the x402 exact HBAR probe (`npm run e2e:x402:testnet`). See [`X402_ADAPTER.md`](X402_ADAPTER.md). Operator credentials stay in `.env`; never commit them.
 
 ## Running the test suite
 

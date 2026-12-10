@@ -50,6 +50,11 @@
       "require": "./dist/src/hcs/index.js",
       "types": "./dist/src/hcs/index.d.ts"
     },
+    "./hcs/hiero": {
+      "import": "./dist/src/hcs/hiero.js",
+      "require": "./dist/src/hcs/hiero.js",
+      "types": "./dist/src/hcs/hiero.d.ts"
+    },
     "./receipts": {
       "import": "./dist/src/receipts/index.js",
       "require": "./dist/src/receipts/index.js",
@@ -79,7 +84,6 @@
     "broker",
     "hcs",
     "x402",
-    "payai",
     "daydreams",
     "hedera-agent-kit",
     "agent",
@@ -101,7 +105,7 @@
     "test": "vitest run",
     "test:unit": "vitest run",
     "test:watch": "vitest",
-    "test:integration": "echo 'integration tests are opt-in; gated on RUN_HEDERA_INTEGRATION=true (lands in Tier 1 M3)' && exit 0",
+    "test:integration": "tsx scripts/test-integration.ts",
     "compile:contracts": "echo 'hardhat v3 requires ESM; deferred to v0.2 ESM migration. See docs/DEPENDENCY_HARDENING.md.'",
     "test:contracts": "echo 'hardhat v3 requires ESM; deferred to v0.2 ESM migration.'",
     "demo": "npm run demo:local",
@@ -109,6 +113,7 @@
     "demo:testnet": "tsx demo/testnet.ts",
     "example:hak": "tsx examples/hak-v4-buyer/index.ts",
     "e2e:x402:testnet": "tsx scripts/e2e-x402-testnet.ts",
+    "verify:receipt": "tsx scripts/verify-receipt.ts",
     "secrets:scan": "gitleaks detect --source . --no-git --redact"
   },
   "repository": {

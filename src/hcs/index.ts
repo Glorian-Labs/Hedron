@@ -1,30 +1,65 @@
 import { canonicalize, canonicalHash, sha256Hex } from '../utils/canonical'
 import type { HcsAuditEvent, HedronEventType } from '../types'
 
-/**
- * Mock HCS emitter. Real implementation uses @hashgraph/sdk / @hiero-ledger/sdk.
- * The mock keeps the in-memory chain so the verifier path can be tested locally.
- */
-export interface HcsEmitter {
-  emit(event: HcsAuditEvent): Promise<{ sequenceNumber: number }>
+/** Read side of an audit topic. Needs no credentials on a real network. */
+export interface HcsReader {
   readByCorrelation(correlationId: string): Promise<HcsAuditEvent[]>
+  /**
+   * Every event whose topic messages fall in `[start, end]`, in topic order.
+   * Implementations reject rather than return a partial range.
+   */
   readSequenceRange(start: number, end: number): Promise<HcsAuditEvent[]>
 }
 
+export interface HcsEmitResult {
+  /** Topic sequence number of the event (its last chunk, if it was chunked). */
+  sequenceNumber: number
+  /** Sequence number of the first chunk. Omitted when the event is one message. */
+  firstSequenceNumber?: number
+}
+
+export interface HcsEmitter extends HcsReader {
+  emit(event: HcsAuditEvent): Promise<HcsEmitResult>
+}
+
+/** Hash an event is chained by: canonical JSON of the event without `signature`. */
+export function eventChainHash(event: HcsAuditEvent): string {
+  const { signature: _sig, ...unsigned } = event
+  return sha256Hex(canonicalize(unsigned))
+}
+
+/**
+ * Per-flow `prevEventHash` chain. `link` stamps the previous hash; `commit`
+ * advances the chain. They are separate so a failed submit does not advance it.
+ */
+class FlowChain {
+  private readonly prevHashByFlow = new Map<string, string>()
+
+  link(event: HcsAuditEvent): HcsAuditEvent {
+    const prev = this.prevHashByFlow.get(event.flowId)
+    return { ...event, ...(prev !== undefined ? { prevEventHash: prev } : {}) }
+  }
+
+  commit(event: HcsAuditEvent): void {
+    if (event.eventType === 'RECEIPT_ISSUED') {
+      this.prevHashByFlow.delete(event.flowId)
+    } else {
+      this.prevHashByFlow.set(event.flowId, eventChainHash(event))
+    }
+  }
+}
+
+/**
+ * In-memory emitter for the local demo and unit tests. It is not a network:
+ * nothing it holds is anchored anywhere.
+ */
 export class MockHcsEmitter implements HcsEmitter {
   private readonly chain: HcsAuditEvent[] = []
-  private readonly perFlowPrevHash = new Map<string, string>()
+  private readonly flows = new FlowChain()
 
-  async emit(eventInit: HcsAuditEvent): Promise<{ sequenceNumber: number }> {
-    const flowPrev = this.perFlowPrevHash.get(eventInit.flowId)
-    const event: HcsAuditEvent = {
-      ...eventInit,
-      ...(flowPrev !== undefined ? { prevEventHash: flowPrev } : {}),
-    }
-    // Compute the chain hash over the event *without* its signature field.
-    const { signature: _sig, ...unsigned } = event as HcsAuditEvent & { signature: string }
-    const hash = sha256Hex(canonicalize(unsigned))
-    this.perFlowPrevHash.set(event.flowId, hash)
+  async emit(eventInit: HcsAuditEvent): Promise<HcsEmitResult> {
+    const event = this.flows.link(eventInit)
+    this.flows.commit(event)
     this.chain.push(event)
     return { sequenceNumber: this.chain.length }
   }
@@ -38,9 +73,48 @@ export class MockHcsEmitter implements HcsEmitter {
   }
 }
 
+/** Submits one serialized event to a topic and reports the sequence numbers it took. */
+export type HcsSubmitFn = (
+  message: string,
+) => Promise<{ firstSequenceNumber: number; lastSequenceNumber: number }>
+
 /**
- * Build a signed-ish audit event with the prevEventHash filled in by the
- * emitter. The "signature" in mock mode is a hash of the operator id + event.
+ * Emitter for a real HCS topic. Writes go through `submit` (see `./hiero` for
+ * the `@hiero-ledger/sdk` implementation); reads come back from a mirror node,
+ * so what the Broker verifies is what a third party would see.
+ */
+export class TopicHcsEmitter implements HcsEmitter {
+  private readonly flows = new FlowChain()
+
+  constructor(private readonly opts: { submit: HcsSubmitFn; reader: HcsReader }) {}
+
+  async emit(eventInit: HcsAuditEvent): Promise<HcsEmitResult> {
+    const event = this.flows.link(eventInit)
+    const { firstSequenceNumber, lastSequenceNumber } = await this.opts.submit(
+      canonicalize(event),
+    )
+    this.flows.commit(event)
+    return {
+      sequenceNumber: lastSequenceNumber,
+      ...(firstSequenceNumber !== lastSequenceNumber ? { firstSequenceNumber } : {}),
+    }
+  }
+
+  readByCorrelation(correlationId: string): Promise<HcsAuditEvent[]> {
+    return this.opts.reader.readByCorrelation(correlationId)
+  }
+
+  readSequenceRange(start: number, end: number): Promise<HcsAuditEvent[]> {
+    return this.opts.reader.readSequenceRange(start, end)
+  }
+}
+
+/**
+ * Build an audit event; the emitter fills in `prevEventHash`.
+ *
+ * `signature` is a digest of the operator id and the event, not a key
+ * signature. On a real topic, authorship is established by the topic's submit
+ * key, which Hedera enforces on every message.
  */
 export function buildEvent<T>(opts: {
   type: HedronEventType
@@ -69,3 +143,5 @@ export function buildEvent<T>(opts: {
   const signature = canonicalHash({ operatorId: opts.operatorId, event: unsigned })
   return { ...unsigned, signature } as HcsAuditEvent<T>
 }
+
+export * from './mirror'

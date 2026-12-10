@@ -116,7 +116,10 @@ Every run emits `QUOTE_VERIFIED` carrying the per-check outcome, the verifier sc
 ## Replay protection invariants
 
 - `paymentId` is unique across the system. Reusing a `paymentId` is an immediate reject.
-- `correlationId` keys the idempotency cache; the same `correlationId` returns the same final result, even if the caller retries.
+- `Broker.runFlow` is idempotent on `(correlationId, quoteId)`. A repeat call, concurrent or later, returns the first call's outcome: no second payer signature, no second `/settle`, no new HCS events. A flow that failed before anything was sent to the rail may be retried; once settlement was attempted, the outcome (including a failure) is fixed for that key.
+- The idempotency record lives in process memory until the quote expires. After expiry a repeat fails the quote-expiry check before any payment. It does not survive a Broker restart: a second process given the same unexpired quote would pay again. Durable storage is part of the hosted Broker work.
+- The Broker validates the payer's payload with the rail (`validatePaymentPayload`; for x402 this calls the facilitator's `/verify`) before it settles. A rejected payload ends the flow with a failed receipt and no settlement call.
+- The Broker never holds the payer key. `RunFlowInput.signPayment` returns the payer-signed payload for the adapter's requirement.
 - `actionHash` ties quote → payment → execution; tampering with any of the three breaks verification.
 - All inbound messages on the broker HTTP boundary must be signed; unsigned/replayed messages are rejected. (Grant Tier 1 success criterion: "Unsigned/replayed messages rejected (tests + runtime)".)
 
@@ -137,7 +140,6 @@ All non-GET requests require a signature header (`X-Hedron-Signature`) over the 
 
 ## Reference implementation status
 
-- Today: a single TS module under `src/broker/` implements the state machine against in-memory mocks. HCS emission uses a topic stub.
-- Tier 1 M3 target: real HCS emission + a CLI verifier.
+- Today: a single TS module under `src/broker/` implements the state machine. The same code runs against in-memory adapters and against a real HCS topic with x402 settlement (`demo/testnet.ts`); a CLI verifier is `npm run verify:receipt`. There is no hosted Broker process yet.
 - Tier 1 M4 target: mainnet HBAR/HTS settlement adapter wired end-to-end.
 - Tier 1 M5 target: the policy engine fully enforces approval thresholds and emits auditable decision events.

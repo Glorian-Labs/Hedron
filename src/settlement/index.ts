@@ -37,35 +37,12 @@ export class MockPaymentAdapter implements PaymentAdapter {
     quote: QuoteResponse
     correlationId: string
   }): Promise<PaymentRequirement> {
-    const quoteHash = canonicalHash(opts.quote)
-    return {
-      rail: opts.quote.pricing.rail,
-      asset:
-        opts.quote.pricing.kind === 'fixed-hbar'
-          ? { kind: 'hbar' }
-          : opts.quote.pricing.kind === 'fixed-hts'
-          ? { kind: 'hts', tokenId: opts.quote.pricing.tokenId }
-          : opts.quote.pricing.kind === 'fixed-evm-erc20'
-          ? {
-              kind: 'evm-erc20',
-              chainId: opts.quote.pricing.chainId,
-              contract: opts.quote.pricing.contract,
-            }
-          : { kind: 'hbar' },
-      amount:
-        opts.quote.pricing.kind === 'fixed-hbar'
-          ? opts.quote.pricing.amountTinybar
-          : opts.quote.pricing.kind === 'metered'
-          ? opts.quote.pricing.rateTinybarPerUnit
-          : 'amount' in opts.quote.pricing
-          ? opts.quote.pricing.amount
-          : '0',
-      recipient: `mock:${opts.quote.agentId}`,
-      expiresAt: opts.quote.expiresAt,
-      actionHash: opts.quote.actionHash,
-      quoteHash,
-      correlationId: opts.correlationId,
+    // The verified quote is the authority. A mock rail does not invent a price
+    // or a recipient; the Broker rejects a requirement that differs.
+    if (opts.quote.paymentRequirement.correlationId !== opts.correlationId) {
+      throw new Error('payment requirement correlationId does not match the flow')
     }
+    return { ...opts.quote.paymentRequirement }
   }
 
   async validatePaymentPayload(opts: {

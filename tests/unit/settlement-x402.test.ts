@@ -378,6 +378,16 @@ describe('x402 adapter', () => {
     expiresAt: FUTURE,
     actionHash: 'a'.repeat(64),
     pricing: { kind: 'fixed-hbar', amountTinybar: '100000000', rail: 'x402' },
+    paymentRequirement: {
+      rail: 'x402',
+      asset: { kind: 'hbar' },
+      amount: '100000000',
+      recipient: PAY_TO,
+      expiresAt: FUTURE,
+      actionHash: 'a'.repeat(64),
+      quoteHash: 'b'.repeat(64),
+      correlationId: 'corr_1',
+    },
   } as unknown as QuoteResponse
 
   it('creates a requirement carrying scheme, network and feePayer metadata', async () => {

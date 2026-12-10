@@ -1,0 +1,34 @@
+{
+  "receiptId": "rcpt_e2f59cc1-5af2-4eee-94b6-4f32de0022ca",
+  "schemaVersion": "1",
+  "flowId": "flow_4c46fd16-8e64-4abd-9564-35292177b038",
+  "intentId": "intent_b721fbbc91db69098f66fc60f8bf16c0",
+  "correlationId": "corr_f8b8cad6-bdc2-48a5-b5f0-4dffd118326f",
+  "quoteId": "quote_902685e6-6ec9-4565-8138-99163773ea79",
+  "paymentId": "pay_unsettled",
+  "executionId": "exec_aborted",
+  "hcsTopicId": "0.0.11818532",
+  "hcsSequenceStart": 20,
+  "resultHash": "d2093a43030b79443fa1df2fe05a41357129bdbd6f7e4fb086085de66647a489",
+  "policyDecisionHash": "811a7daa31cfcdd77b5e53c550645d4f25a7c719640c9a14bbcd8753dfc1f992",
+  "quoteVerificationHash": "95eb4f25efebf5d5a99a85356c51329c9cc268ff4428e96332179f1b9728cb85",
+  "settlementHash": "no-settlement",
+  "rail": "x402",
+  "asset": {
+    "kind": "hbar"
+  },
+  "amount": "0",
+  "recipient": "no-recipient",
+  "status": "failed",
+  "failureReason": "policy denied: price 200000000 tinybar > cap 100000000",
+  "issuedAt": "2026-12-10T11:28:26.786Z",
+  "verification": {
+    "method": "hcs-mirror",
+    "mirrorHints": [
+      "https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11818532/messages"
+    ],
+    "chainAlgorithm": "sha-256-prevhash"
+  },
+  "hcsSequenceEnd": 27,
+  "signature": "2989678b0b8a972cd45482ef4af9f1037ee8ac407cb6b9c700ee57d3fd61d32f"
+}
