@@ -1,0 +1,157 @@
+{
+  "schema": "hedron-run-manifest-v1",
+  "ok": true,
+  "runId": "run_20261210T112847Z",
+  "commit": "c83b4b0d6152f73db512f3ccc0dffc2497a74589",
+  "network": "testnet",
+  "operatorAccount": "0.0.9050506",
+  "providerAccount": "0.0.11818531",
+  "facilitator": "https://api.testnet.blocky402.com",
+  "mirrorNode": "https://testnet.mirrornode.hedera.com",
+  "scenarios": {
+    "deny": {
+      "correlationId": "corr_f8b8cad6-bdc2-48a5-b5f0-4dffd118326f",
+      "quoteId": "quote_902685e6-6ec9-4565-8138-99163773ea79",
+      "quoteHash": "d059581ea748e81d0d1ff91301d1d7f1f1455ffa9d420ca0b35db05ed365faea",
+      "policyResult": "deny",
+      "receiptStatus": "failed",
+      "failureReason": "policy denied: price 200000000 tinybar > cap 100000000",
+      "paymentTransactionId": null,
+      "amountTinybar": "0",
+      "recipient": "no-recipient",
+      "hcsTopicId": "0.0.11818532",
+      "hcsSequenceRange": [
+        20,
+        27
+      ],
+      "resultHash": "d2093a43030b79443fa1df2fe05a41357129bdbd6f7e4fb086085de66647a489",
+      "receiptFile": "receipt-deny.json",
+      "links": [
+        "https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11818532/messages?sequencenumber=gte:20&sequencenumber=lte:27",
+        "https://hashscan.io/testnet/topic/0.0.11818532"
+      ],
+      "verifier": {
+        "ok": true,
+        "receiptId": "rcpt_e2f59cc1-5af2-4eee-94b6-4f32de0022ca",
+        "receipt": {
+          "ok": true,
+          "receiptId": "rcpt_e2f59cc1-5af2-4eee-94b6-4f32de0022ca",
+          "checks": {
+            "schema": {
+              "ok": true
+            },
+            "signature": {
+              "ok": true
+            },
+            "chainIntegrity": {
+              "ok": true
+            },
+            "anchoring": {
+              "ok": true
+            },
+            "quoteVerified": {
+              "ok": true
+            },
+            "policyConsistent": {
+              "ok": true
+            },
+            "status": {
+              "ok": true
+            }
+          }
+        },
+        "topic": {
+          "ok": true,
+          "submitKey": "02b8ae00480fe5ed3323554cf55fde91f8b5e9a0f61fc7f160029b0c9b6e9e403c"
+        },
+        "settlement": {
+          "ok": true,
+          "detail": "no settlement: the flow ended before payment"
+        },
+        "submitters": [
+          "0.0.9050506"
+        ]
+      }
+    },
+    "allow": {
+      "correlationId": "corr_b6ca141d-922a-4240-be52-4828ea85b898",
+      "quoteId": "quote_a2f3e288-ae47-4e1b-a2dc-15f13e8706e4",
+      "quoteHash": "719dfb5f26144f99daa2955d5fc20d30b3ead4cf04e83353b7e5c9c1855a90b6",
+      "policyResult": "allow",
+      "receiptStatus": "completed",
+      "paymentTransactionId": "0.0.7162784@1796902112.923462867",
+      "amountTinybar": "1000",
+      "recipient": "0.0.11818531",
+      "hcsTopicId": "0.0.11818532",
+      "hcsSequenceRange": [
+        28,
+        38
+      ],
+      "resultHash": "4def8dee623163222ff99c736b4c387d98bdc1f0bc8bc49dce5420adc452ce7a",
+      "receiptFile": "receipt-allow.json",
+      "links": [
+        "https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11818532/messages?sequencenumber=gte:28&sequencenumber=lte:38",
+        "https://hashscan.io/testnet/topic/0.0.11818532",
+        "https://hashscan.io/testnet/transaction/0.0.7162784@1796902112.923462867"
+      ],
+      "verifier": {
+        "ok": true,
+        "receiptId": "rcpt_94980e4a-bf4f-4d06-b2c7-4a131010dc8c",
+        "receipt": {
+          "ok": true,
+          "receiptId": "rcpt_94980e4a-bf4f-4d06-b2c7-4a131010dc8c",
+          "checks": {
+            "schema": {
+              "ok": true
+            },
+            "signature": {
+              "ok": true
+            },
+            "chainIntegrity": {
+              "ok": true
+            },
+            "anchoring": {
+              "ok": true
+            },
+            "quoteVerified": {
+              "ok": true
+            },
+            "policyConsistent": {
+              "ok": true
+            },
+            "status": {
+              "ok": true
+            }
+          }
+        },
+        "topic": {
+          "ok": true,
+          "submitKey": "02b8ae00480fe5ed3323554cf55fde91f8b5e9a0f61fc7f160029b0c9b6e9e403c"
+        },
+        "settlement": {
+          "ok": true,
+          "transactionId": "0.0.7162784@1796902112.923462867",
+          "consensusTimestamp": "1796902119.842690936"
+        },
+        "submitters": [
+          "0.0.9050506"
+        ]
+      }
+    },
+    "replay": {
+      "ok": true,
+      "returnedReceiptId": "rcpt_94980e4a-bf4f-4d06-b2c7-4a131010dc8c",
+      "newPaymentsSigned": 0,
+      "newSettleCalls": 0,
+      "newHcsMessages": 0
+    }
+  },
+  "verifyCommand": "npm run verify:receipt -- evidence/testnet/run_20261210T112847Z/receipt-allow.json",
+  "limitations": [
+    "Testnet only. HBAR only: HTS settlement is implemented but not exercised by this run.",
+    "The provider is an in-process fixture that returns canned wallet-risk data.",
+    "Quote signatures use the deterministic scheme hedron-mock-quote-sig-v1, not a provider key.",
+    "Replay protection is in process memory; it does not survive a Broker restart.",
+    "The settlement transaction carries no on-ledger reference to the flow; the link is the operator-written PAYMENT_VERIFIED event on the submit-key-restricted topic."
+  ]
+}

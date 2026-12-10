@@ -1,0 +1,35 @@
+{
+  "receiptId": "rcpt_94980e4a-bf4f-4d06-b2c7-4a131010dc8c",
+  "schemaVersion": "1",
+  "flowId": "flow_a6fa22a6-eb9a-487c-b7e6-628c8a1855e8",
+  "intentId": "intent_118a8cb366d35923c5c81d0c8c3f11a2",
+  "correlationId": "corr_b6ca141d-922a-4240-be52-4828ea85b898",
+  "quoteId": "quote_a2f3e288-ae47-4e1b-a2dc-15f13e8706e4",
+  "paymentId": "pay_483037f13e2c2e99163e2613d937ddc8",
+  "executionId": "exec_483037f13e2c2e99163e2613d937ddc8",
+  "hcsTopicId": "0.0.11818532",
+  "hcsSequenceStart": 28,
+  "resultHash": "4def8dee623163222ff99c736b4c387d98bdc1f0bc8bc49dce5420adc452ce7a",
+  "policyDecisionHash": "cefa950814616f8be351449a2673aedcc4093d091b338a7e459a1518ca77e60a",
+  "quoteVerificationHash": "ae1c7ee04570b5f16c3e60c36456f1eba19eca73ef7fc4d22fc2f8cf3c8ffaf2",
+  "settlementHash": "42e0177aad6acb5e343af5a9ce30627e59a5f9e21a9e6530c184ea3a123d9926",
+  "settlementId": "0.0.7162784@1796902112.923462867",
+  "rail": "x402",
+  "asset": {
+    "kind": "hbar"
+  },
+  "amount": "1000",
+  "recipient": "0.0.11818531",
+  "status": "completed",
+  "issuedAt": "2026-12-10T11:28:43.959Z",
+  "verification": {
+    "method": "hcs-mirror",
+    "mirrorHints": [
+      "https://testnet.mirrornode.hedera.com/api/v1/topics/0.0.11818532/messages",
+      "https://testnet.mirrornode.hedera.com/api/v1/transactions/0.0.7162784-1796902112-923462867"
+    ],
+    "chainAlgorithm": "sha-256-prevhash"
+  },
+  "hcsSequenceEnd": 38,
+  "signature": "b5647a588c2bea7a7c82d9d3c10b5f92c6f07c9733c695626c6840c243e5d3ab"
+}

@@ -28,13 +28,10 @@ What is proven today:
 
 - **Local loop.** `npm run demo:local` runs discover → quote → policy → pay → execute → receipt against in-memory mocks. Receipt verification is real; HCS and settlement are mocked.
 - **Quote trust boundary + HAK v4 plugin.** Quote signature, expiry, and `requirementConsistent` checks are required on `Broker.runFlow`. The Hedera Agent Kit plugin exercises that loop offline (`npm run example:hak`).
-- **x402 exact HBAR rail.** `npm run e2e:x402:testnet` settles a real `TransferTransaction` through a Hedera facilitator on testnet. That probe is the rail, not the full Broker + HCS loop.
+- **x402 exact HBAR rail.** `npm run e2e:x402:testnet` settles a real `TransferTransaction` through a Hedera facilitator on testnet. That probe covers the rail alone.
 - **Mirror-node read path.** `MirrorHcsReader` and the settlement check in `verifyReceiptOnMirror` have been run against the public testnet mirror node. No credentials are involved.
-
-Implemented and unit-tested, live run not yet recorded:
-
-- **Broker loop on a real topic.** `Broker.runFlow` runs over a real HCS topic (`TopicHcsEmitter` + `@hiero-ledger/sdk`) and x402 settlement, and its receipts are verified from mirror-node reads. `npm run demo:testnet` is the live run: a policy deny, an allowed paid call, and a replay. The unit tests stub the mirror node and the facilitator at the HTTP boundary. **Until a run manifest is committed under `evidence/testnet/`, this loop is not network-proven.**
-- **Credential-free verification.** `npm run verify:receipt -- <receipt.json>` checks a receipt against the mirror node: event chain, topic submit key, and the settlement transaction's amount and recipient.
+- **Full loop on testnet.** `npm run demo:testnet` ran a policy deny, an allowed paid call, and a replay through `Broker.runFlow` on a real HCS topic with x402 settlement, then verified both receipts from the public mirror node. The run is recorded in [`evidence/testnet/run_20261210T112847Z/manifest.json`](evidence/testnet/run_20261210T112847Z/manifest.json): topic `0.0.11818532`, sequence ranges 20–27 (deny) and 28–38 (allow), payment `0.0.7162784@1796902112.923462867` crediting 1000 tinybar to the provider account. It is one run, HBAR only, with a fixture provider; the manifest lists its limitations.
+- **Credential-free verification.** `npm run verify:receipt -- evidence/testnet/run_20261210T112847Z/receipt-allow.json` re-checks that receipt against the mirror node from a clean clone: event chain, anchored receipt hash, topic submit key, and the settlement transaction's result, amount and recipient.
 
 Not implemented:
 
@@ -179,7 +176,7 @@ Hedron is built so other agent runtimes plug in without forking:
 | Daydreams runtime | interface defined, skeleton | [`docs/DAYDREAMS_ADAPTER.md`](docs/DAYDREAMS_ADAPTER.md) |
 | Hedera Agent Kit v4 plugin | six `BaseTool`s + policy bridge; offline example | [`docs/HEDERA_AGENT_KIT_PLUGIN.md`](docs/HEDERA_AGENT_KIT_PLUGIN.md) |
 | MCP server | planned (v0.3) | — |
-| x402 (Hedera exact, HBAR) | adapter proven on testnet facilitator; wired through Broker + HCS, live run not yet recorded | [`docs/X402_ADAPTER.md`](docs/X402_ADAPTER.md) |
+| x402 (Hedera exact, HBAR) | settles through Broker + HCS on testnet (one recorded run, see Status); HTS not run live | [`docs/X402_ADAPTER.md`](docs/X402_ADAPTER.md) |
 | Hedera HBAR / HTS native | type surface only | [`docs/ROUTER_BROKER.md`](docs/ROUTER_BROKER.md) |
 
 ## Roadmap

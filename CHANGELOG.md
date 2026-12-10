@@ -10,6 +10,11 @@ All notable changes to Hedron are documented here. Format follows [Keep a Change
 - `Broker.runFlow`: `signPayment` for payer-signed payloads, payload validation before settlement, idempotency on `(correlationId, quoteId)`, optional `mirrorNodeUrl` for receipt mirror hints.
 - `demo:testnet` runs deny / allow / replay on Hedera testnet over HCS + x402 and writes a run manifest. `test:integration` runs live checks when `RUN_HEDERA_INTEGRATION=true` and otherwise reports `SKIPPED`.
 - `X402HederaAdapter` rejects a repeated `idempotencyKey` before the wire.
+- First recorded live testnet run of the full loop: `evidence/testnet/run_20261210T112847Z/`.
+
+### Fixed
+- `demo:testnet` labelled every run `+dirty` in its manifest because it read `git status` after writing its own evidence files.
+- `e2e:x402:testnet` ignored `.env`, so its on-chain tier skipped even when credentials were configured.
 
 ### Changed
 - **Breaking:** `RECEIPT_ISSUED` now carries `receiptHash`, and `verifyReceipt` requires it. Receipts issued before this change no longer verify.

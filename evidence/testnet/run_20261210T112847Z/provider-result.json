@@ -1,0 +1,13 @@
+{
+  "fixture": true,
+  "provider": "hedron-fixture-wallet-risk",
+  "notice": "Fixture data for exercising the commerce loop. Not a real risk assessment.",
+  "account": "0.0.11818531",
+  "score": 27,
+  "components": {
+    "accountAgeDays": 412,
+    "counterpartyExposure": 0.18,
+    "velocity": 0.07
+  },
+  "riskFlags": []
+}
