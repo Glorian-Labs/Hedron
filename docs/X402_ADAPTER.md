@@ -21,7 +21,7 @@ Pinned during implementation — earlier drafts of this doc cited the wrong repo
 
 Since 2.33 the Hedera exact scheme defines two `extra.assetTransferMethod` values. `cryptoTransfer` (the payer signs a `TransferTransaction`, the facilitator co-signs as `feePayer`) is the default whenever the field is absent. `transferExecutor` has the facilitator call `executeTransfer` on an admitted executor contract that holds or is allowed the payer's funds. A facilitator's `/supported` `extra.assetTransferMethods` lists the methods it implements and `extra.executors` lists the contract ids it admits for the second one (Blocky402 testnet advertised both on 2026-12-10).
 
-`X402HederaPayer` builds only the `cryptoTransfer` payload, and Hedron's requirements never set `assetTransferMethod`, so they resolve to `cryptoTransfer`. Hedron reads `feePayer` from `/supported` and ignores `executors`. `transferExecutor` is not supported (planned only if a pilot pays from a contract-held treasury). The 2.33 payload, and its verification against a live facilitator, have been re-checked only offline (drift-guard tests); the last live `e2e:x402:testnet` pass was on 2.20.0.
+`X402HederaPayer` builds only the `cryptoTransfer` payload, and Hedron's requirements never set `assetTransferMethod`, so they resolve to `cryptoTransfer`. Hedron reads `feePayer` from `/supported` and ignores `executors`. `transferExecutor` is not supported (planned only if a pilot pays from a contract-held treasury). On `@x402/hedera@2.33.0` this still verifies and settles: `npm run e2e:x402:testnet` passed 12/12 on 2026-12-10, settlement `0.0.7162784@1796902603.446499308` (SUCCESS on the testnet mirror node).
 
 ## Module layout
 
