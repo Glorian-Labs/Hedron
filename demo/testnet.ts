@@ -285,6 +285,8 @@ async function main(): Promise<number> {
     // --- evidence ------------------------------------------------------------
     const runId = `run_${new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z')}`
     const dir = join(process.env['HEDRON_EVIDENCE_DIR'] ?? 'evidence', 'testnet', runId)
+    // Read before writing: this run's own evidence files would mark the tree dirty.
+    const commit = gitCommit()
     mkdirSync(dir, { recursive: true })
     const write = (name: string, value: unknown): void =>
       writeFileSync(join(dir, name), `${JSON.stringify(value, null, 2)}\n`)
@@ -328,7 +330,7 @@ async function main(): Promise<number> {
       schema: 'hedron-run-manifest-v1',
       ok,
       runId,
-      commit: gitCommit(),
+      commit,
       network: 'testnet',
       operatorAccount: operatorId,
       providerAccount: payTo,
